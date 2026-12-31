@@ -7,6 +7,7 @@
 //! `next_double = (next_uint64 >> 11) * 2^-53`, and PCG64 seeding from
 //! `generate_state(4, uint64)` -> seed=(w0,w1), inc=(w2,w3).
 
+use crate::fma::Fused;
 use crate::ziggurat::{FI, KI, WI};
 
 #[derive(Clone)]
@@ -47,14 +48,14 @@ impl Generator {
     }
 
     /// numpy `next_double`: (next_uint64 >> 11) * 2**-53.
-    fn next_double(&mut self) -> f64 {
+    pub fn next_double(&mut self) -> f64 {
         ((self.next_u64() >> 11) as f64) * (1.0 / 9007199254740992.0)
     }
 
     /// `Generator.uniform(low, high)` — `random_uniform(lower, range)`.
     pub fn uniform(&mut self, low: f64, high: f64) -> f64 {
         // C `lower + range * next_double()`, contracted on this arch.
-        (high - low).mul_add(self.next_double(), low)
+        (high - low).fused(self.next_double(), low)
     }
 
     /// `Generator.standard_normal()`: numpy's 256-step ziggurat.

@@ -7,11 +7,12 @@
 //! see `NOTICE.md`. The decimal constants are upstream's.
 #![allow(clippy::excessive_precision)]
 
+use crate::fma::Fused;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
 /// `a * b + c`, rounded once.
 fn fma(a: f64, b: f64, c: f64) -> f64 {
-    a.mul_add(b, c)
+    a.fused(b, c)
 }
 
 /// `coef[0] + z * (coef[1] + z * (..))`, every step fused.

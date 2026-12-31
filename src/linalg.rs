@@ -5,6 +5,8 @@
 //! (scipy Rotation.mean), a one-sided Jacobi SVD (np.linalg.svd), median,
 //! and numpy's scale-rint-divide rounding.
 
+use crate::fma::Fused;
+
 pub type Vec3 = [f64; 3];
 pub type Mat3 = [[f64; 3]; 3];
 
@@ -41,7 +43,7 @@ pub fn scalar_square(x: f64) -> f64 {
 
 #[inline]
 fn dot_gemm(a: Vec3, b: Vec3) -> f64 {
-    a[2].mul_add(b[2], a[1].mul_add(b[1], a[0] * b[0])) + 0.0
+    a[2].fused(b[2], a[1].fused(b[1], a[0] * b[0])) + 0.0
 }
 
 #[inline]
@@ -87,7 +89,7 @@ pub fn tr(a: &Mat3) -> Mat3 {
 /// `np.einsum('...ij,...j->...i', a, v)` over a contiguous matrix: the
 /// two-lane SIMD reduction (lane 0 fuses columns 0 and 2).
 pub fn mv(a: &Mat3, v: Vec3) -> Vec3 {
-    a.map(|r| r[2].mul_add(v[2], r[0] * v[0]) + r[1] * v[1] + 0.0)
+    a.map(|r| r[2].fused(v[2], r[0] * v[0]) + r[1] * v[1] + 0.0)
 }
 
 /// `np.einsum` over `tr(a)`: the strided scalar loop.
@@ -207,14 +209,14 @@ pub fn solve_tridiagonal(
     for i in 0..n - 1 {
         if d[i].abs() >= dl[i].abs() {
             let fact = dl[i] / d[i];
-            d[i + 1] = (-fact).mul_add(du[i], d[i + 1]);
-            b[i + 1] = (-fact).mul_add(b[i], b[i + 1]);
+            d[i + 1] = (-fact).fused(du[i], d[i + 1]);
+            b[i + 1] = (-fact).fused(b[i], b[i + 1]);
             dl[i] = 0.0;
         } else {
             let fact = d[i] / dl[i];
             d[i] = dl[i];
             let next = d[i + 1];
-            d[i + 1] = (-fact).mul_add(next, du[i]);
+            d[i + 1] = (-fact).fused(next, du[i]);
             // `dl[i]` now holds the second superdiagonal fill-in.
             if i + 1 < n - 1 {
                 dl[i] = du[i + 1];
@@ -222,15 +224,15 @@ pub fn solve_tridiagonal(
             }
             du[i] = next;
             b.swap(i, i + 1);
-            b[i + 1] = (-fact).mul_add(b[i], b[i + 1]);
+            b[i + 1] = (-fact).fused(b[i], b[i + 1]);
         }
     }
     b[n - 1] /= d[n - 1];
     if n > 1 {
-        b[n - 2] = (-du[n - 2]).mul_add(b[n - 1], b[n - 2]) / d[n - 2];
+        b[n - 2] = (-du[n - 2]).fused(b[n - 1], b[n - 2]) / d[n - 2];
     }
     for i in (0..n.saturating_sub(2)).rev() {
-        b[i] = (-dl[i]).mul_add(b[i + 2], (-du[i]).mul_add(b[i + 1], b[i])) / d[i];
+        b[i] = (-dl[i]).fused(b[i + 2], (-du[i]).fused(b[i + 1], b[i])) / d[i];
     }
     b
 }
@@ -294,7 +296,7 @@ pub fn interp_int_knots(v: f64, fp: &[f64]) -> f64 {
     let j = v as usize; // floor for v in [0, n-1)
     let slope = fp[j + 1] - fp[j];
     // numpy's C loop is contracted on this arch.
-    slope.mul_add(v - j as f64, fp[j])
+    slope.fused(v - j as f64, fp[j])
 }
 
 /// numpy logaddexp (npy_logaddexp).
@@ -304,6 +306,10 @@ pub fn logaddexp(x: f64, y: f64) -> f64 {
         return x + LN2;
     }
     let tmp = x - y;
+    // The smaller term is below half a unit in the last place.
+    if tmp.abs() > 40.0 && x.max(y).abs() >= 1.0 {
+        return x.max(y);
+    }
     if tmp > 0.0 {
         x + (-tmp).exp().ln_1p()
     } else {

@@ -3,19 +3,20 @@
 //! and every formula below is the pinned Cython scalar sequence — not a
 //! textbook equivalent.
 
+use crate::fma::Fused;
 use crate::linalg::{eigh4, Mat3, NumpyTrig, Vec3};
 
 pub type Quat = [f64; 4]; // [x, y, z, w]
 
 // scipy's Cython is compiled with clang's default contraction on this arch:
-// within one statement `a*b + c` fuses. Every `mul_add` below marks such a site.
+// within one statement `a*b + c` fuses. Every `fused` below marks such a site.
 fn norm3(v: Vec3) -> f64 {
-    v[2].mul_add(v[2], v[0].mul_add(v[0], v[1] * v[1])).sqrt()
+    v[2].fused(v[2], v[0].fused(v[0], v[1] * v[1])).sqrt()
 }
 
 fn normalize4(q: &mut Quat) -> bool {
     let n = q[3]
-        .mul_add(q[3], q[2].mul_add(q[2], q[0].mul_add(q[0], q[1] * q[1])))
+        .fused(q[3], q[2].fused(q[2], q[0].fused(q[0], q[1] * q[1])))
         .sqrt();
     if n == 0.0 {
         return false;
@@ -176,17 +177,17 @@ fn elementary_quat(axis: usize, angle: f64) -> Quat {
 /// `_compose_quat_single(p, q)` -> p * q into r.
 pub fn qmul(p: Quat, q: Quat) -> Quat {
     let cross = [
-        p[1].mul_add(q[2], -(p[2] * q[1])),
-        p[2].mul_add(q[0], -(p[0] * q[2])),
-        p[0].mul_add(q[1], -(p[1] * q[0])),
+        p[1].fused(q[2], -(p[2] * q[1])),
+        p[2].fused(q[0], -(p[0] * q[2])),
+        p[0].fused(q[1], -(p[1] * q[0])),
     ];
-    let w = p[3].mul_add(q[3], -(p[0] * q[0]));
-    let w = (-p[1]).mul_add(q[1], w);
+    let w = p[3].fused(q[3], -(p[0] * q[0]));
+    let w = (-p[1]).fused(q[1], w);
     [
-        p[3].mul_add(q[0], q[3] * p[0]) + cross[0],
-        p[3].mul_add(q[1], q[3] * p[1]) + cross[1],
-        p[3].mul_add(q[2], q[3] * p[2]) + cross[2],
-        (-p[2]).mul_add(q[2], w),
+        p[3].fused(q[0], q[3] * p[0]) + cross[0],
+        p[3].fused(q[1], q[3] * p[1]) + cross[1],
+        p[3].fused(q[2], q[3] * p[2]) + cross[2],
+        (-p[2]).fused(q[2], w),
     ]
 }
 

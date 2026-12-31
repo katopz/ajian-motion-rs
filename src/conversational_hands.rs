@@ -4,6 +4,7 @@
 //! [`Decision::sample`] gives blend weights and directions in the speaker's
 //! frame (+X right, +Y up, +Z forward). No skeleton is involved.
 
+use crate::fma::Fused;
 use crate::format::AjianError;
 use crate::linalg::{scalar_square, NumpyTrig, Vec3};
 use serde_json::Value;
@@ -323,14 +324,14 @@ fn hypot(v: Vec3) -> f64 {
     let (mut sum, mut low) = (0.0f64, 0.0f64);
     for x in v {
         let square = x * x;
-        low += x.mul_add(x, -square);
+        low += x.fused(x, -square);
         let next = sum + square;
         let carried = next - sum;
         low += (sum - (next - carried)) + (square - carried);
         sum = next;
     }
     let root = (sum + low).sqrt();
-    let residue = (-root).mul_add(root, sum) + low;
+    let residue = (-root).fused(root, sum) + low;
     root + residue / (2.0 * root)
 }
 

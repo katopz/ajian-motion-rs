@@ -4,6 +4,7 @@
 
 use crate::actor::{armkey, md, span, universal};
 use crate::assets;
+use crate::fma::Fused;
 use crate::linalg::{mul_mat, mv, unit, NumpyTrig, Vec3};
 use crate::motor::{step, sv3, Performer, SV};
 use crate::rig::{self, RAD};
@@ -34,11 +35,10 @@ const GEMM_ROWS: usize = 320;
 pub fn floor_pitch(pitch: &[f64], toe: &[f64]) -> Vec<f64> {
     let n = pitch.len();
     let chain = |v: &[f64; 4], c: &[f64; 4]| {
-        v[3].mul_add(c[3], v[2].mul_add(c[2], v[1].mul_add(c[1], v[0] * c[0])))
+        v[3].fused(c[3], v[2].fused(c[2], v[1].fused(c[1], v[0] * c[0])))
     };
-    let pairs = |v: &[f64; 4], c: &[f64; 4]| {
-        v[2].mul_add(c[2], v[0] * c[0]) + v[3].mul_add(c[3], v[1] * c[1])
-    };
+    let pairs =
+        |v: &[f64; 4], c: &[f64; 4]| v[2].fused(c[2], v[0] * c[0]) + v[3].fused(c[3], v[1] * c[1]);
     let plain =
         |v: &[f64; 4], c: &[f64; 4]| (v[0] * c[0] + v[2] * c[2]) + (v[1] * c[1] + v[3] * c[3]);
     pitch

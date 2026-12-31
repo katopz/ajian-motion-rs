@@ -7,95 +7,93 @@
 //! `d.ddde±XX` with a two-digit exponent), and always a fraction digit in
 //! fixed notation (`4.0`, never `4`).
 
+use std::fmt::Write;
+
 /// CPython `repr(f)` for a finite double. Panics on non-finite input —
 /// callers reject those first (`allow_nan=False` semantics).
 pub fn py_repr(x: f64) -> String {
+    let mut out = String::new();
+    push_repr(x, &mut out);
+    out
+}
+
+/// `py_repr`, appended to `out`.
+pub fn push_repr(x: f64, out: &mut String) {
     if !x.is_finite() {
         panic!("py_repr on non-finite value (json allow_nan=False)")
     }
-    if x == 0.0 {
-        return if x.is_sign_negative() {
-            "-0.0".into()
-        } else {
-            "0.0".into()
-        };
+    if x.is_sign_negative() {
+        out.push('-');
     }
-    let neg = x < 0.0;
     let mag = x.abs();
-    if let Some(text) = six_decimals(mag) {
-        return if neg { format!("-{text}") } else { text };
-    }
-    // Rust's LowerExp is the shortest round-trip scientific form: d.ddde<exp>.
-    let sci = format!("{:e}", mag);
-    let (mant, exp_s) = sci.split_once('e').expect("{:e} always carries e");
-    let exp: i32 = exp_s.parse().expect("decimal exponent");
-    let digits: String = mant.chars().filter(|c| *c != '.').collect();
-    let out = format_shortest(&digits, exp);
-    if neg {
-        format!("-{}", out)
-    } else {
-        out
+    if mag == 0.0 {
+        out.push_str("0.0");
+    } else if !six_decimals(mag, out) {
+        shortest(mag, out);
     }
 }
 
 /// A value rounded to six decimals, as every gait writes. It is the double
 /// nearest to `units / 1e6`; decimals of up to 15 digits name distinct
-/// doubles, so no shorter text can name this one.
-fn six_decimals(mag: f64) -> Option<String> {
+/// doubles, so no shorter text can name this one. False, with nothing
+/// written, for any other value.
+fn six_decimals(mag: f64, out: &mut String) -> bool {
     let units = (mag * 1e6).round_ties_even();
     if !(100.0..1e15).contains(&units) || units / 1e6 != mag {
-        return None;
+        return false;
     }
     let units = units as u64;
-    let (whole, mut part) = (units / 1_000_000, units % 1_000_000);
-    let mut digits = [b'0'; 6];
-    for d in digits.iter_mut().rev() {
+    let (mut whole, mut part) = (units / 1_000_000, units % 1_000_000);
+    // Up to nine digits, the point and six decimals.
+    let mut text = [b'0'; 16];
+    text[9] = b'.';
+    for d in text[10..].iter_mut().rev() {
         *d = b'0' + (part % 10) as u8;
         part /= 10;
     }
-    let kept = 1 + digits.iter().rposition(|d| *d != b'0').unwrap_or(0);
-    let mut text = whole.to_string();
-    text.push('.');
-    text.extend(digits[..kept].iter().map(|d| *d as char));
-    Some(text)
+    let mut start = 9;
+    while whole > 0 || start == 9 {
+        start -= 1;
+        text[start] = b'0' + (whole % 10) as u8;
+        whole /= 10;
+    }
+    let mut end = 16;
+    while end > 11 && text[end - 1] == b'0' {
+        end -= 1;
+    }
+    out.push_str(std::str::from_utf8(&text[start..end]).expect("digits"));
+    true
 }
 
-fn format_shortest(digits: &str, exp: i32) -> String {
-    if (-4..16).contains(&exp) {
-        // Fixed notation.
-        if exp >= 0 {
-            let point = (exp + 1) as usize;
-            if digits.len() > point {
-                let (int_part, frac) = digits.split_at(point);
-                format!("{}.{}", int_part, frac)
-            } else {
-                let padded = format!("{}{}", digits, "0".repeat(point - digits.len()));
-                format!("{}.0", padded)
-            }
-        } else {
-            let zeros = (-exp - 1) as usize;
-            format!("0.{}{}", "0".repeat(zeros), digits)
-        }
-    } else {
+/// The shortest digits that read back as `mag`, in CPython's notation.
+fn shortest(mag: f64, out: &mut String) {
+    // Rust's LowerExp is the shortest round-trip scientific form: d.ddde<exp>.
+    let from = out.len();
+    write!(out, "{mag:e}").expect("a string takes any text");
+    let e = from + out[from..].find('e').expect("{:e} always carries e");
+    let exp: i32 = out[e + 1..].parse().expect("decimal exponent");
+    out.truncate(e);
+    if !(-4..16).contains(&exp) {
         // Scientific notation: d[.ddd]e(+|-)NN, exponent zero-padded to two.
-        let mut out = String::new();
-        out.push_str(&digits[..1]);
-        if digits.len() > 1 {
-            out.push('.');
-            out.push_str(&digits[1..]);
-        }
-        out.push('e');
-        if exp < 0 {
-            out.push('-');
-        } else {
-            out.push('+');
-        }
-        let a = exp.unsigned_abs();
-        if a < 10 {
+        let sign = if exp < 0 { '-' } else { '+' };
+        return write!(out, "e{sign}{:02}", exp.unsigned_abs()).expect("a string takes any text");
+    }
+    // Fixed notation: the digits alone, then the point where it belongs.
+    if out.len() > from + 1 {
+        out.remove(from + 1);
+    }
+    if exp < 0 {
+        out.insert_str(from, &"0.000"[..1 + exp.unsigned_abs() as usize]);
+    } else {
+        let point = from + exp as usize + 1;
+        while out.len() < point {
             out.push('0');
         }
-        out.push_str(&a.to_string());
-        out
+        if out.len() == point {
+            out.push_str(".0");
+        } else {
+            out.insert(point, '.');
+        }
     }
 }
 
@@ -143,14 +141,13 @@ mod tests {
                 .wrapping_add(1442695040888963407);
             let units = (seed >> 20) >> (i % 40);
             let x = units as f64 / 1e6;
-            let Some(text) = super::six_decimals(x) else {
+            let (mut short, mut general) = (String::new(), String::new());
+            if !super::six_decimals(x, &mut short) {
                 assert!(!(100..1_000_000_000_000_000).contains(&units), "{x}");
                 continue;
-            };
-            let sci = format!("{x:e}");
-            let (mant, exp) = sci.split_once('e').unwrap();
-            let digits: String = mant.chars().filter(|c| *c != '.').collect();
-            assert_eq!(text, super::format_shortest(&digits, exp.parse().unwrap()));
+            }
+            super::shortest(x, &mut general);
+            assert_eq!(short, general);
         }
     }
 }

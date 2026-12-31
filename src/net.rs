@@ -51,28 +51,28 @@ impl PhaseNetwork {
         let k = a.len() / b.len();
         assert_eq!(k * rows, x.len(), "Bad weight {}", tag);
         let mut r = vec![0.0f32; rows * b.len()];
-        for t in 0..rows {
-            for (i, &bv) in b.iter().enumerate() {
-                let mut s = bv as f64;
-                let ar = k * i;
-                let xr = k * t;
-                let mut j = 0usize;
-                while j + 4 <= k {
-                    s += (a[ar + j] as f64) * (x[xr + j] as f64)
-                        + (a[ar + j + 1] as f64) * (x[xr + j + 1] as f64)
-                        + (a[ar + j + 2] as f64) * (x[xr + j + 2] as f64)
-                        + (a[ar + j + 3] as f64) * (x[xr + j + 3] as f64);
-                    j += 4;
+        let x: Vec<f64> = x.iter().map(|v| *v as f64).collect();
+        let mut block = vec![[0.0f64; OUTPUTS]; k];
+        for first in (0..b.len()).step_by(OUTPUTS) {
+            let count = OUTPUTS.min(b.len() - first);
+            let mut bias = [0.0f64; OUTPUTS];
+            for i in 0..count {
+                bias[i] = b[first + i] as f64;
+                let row = &a[(first + i) * k..(first + i + 1) * k];
+                for (column, v) in block.iter_mut().zip(row) {
+                    column[i] = *v as f64;
                 }
-                for jj in j..k {
-                    s += (a[ar + jj] as f64) * (x[xr + jj] as f64);
+            }
+            for (x, r) in x.chunks_exact(k).zip(r.chunks_exact_mut(b.len())) {
+                let sums = weighted(bias, &block, x);
+                for (r, s) in r[first..first + count].iter_mut().zip(sums) {
+                    let out = if silu {
+                        s / (1.0 + v8_math::exp(-s))
+                    } else {
+                        s
+                    };
+                    *r = out as f32;
                 }
-                let out = if silu {
-                    s / (1.0 + v8_math::exp(-s))
-                } else {
-                    s
-                };
-                r[t * b.len() + i] = out as f32;
             }
         }
         r
@@ -235,6 +235,27 @@ impl PhaseNetwork {
             })
             .collect()
     }
+}
+
+/// Outputs `lin` works out side by side.
+const OUTPUTS: usize = 8;
+
+/// `s + block.T @ x`. Each output adds its products four at a time, in the
+/// reference engine's order: any other grouping rounds differently.
+#[inline]
+fn weighted(mut s: [f64; OUTPUTS], block: &[[f64; OUTPUTS]], x: &[f64]) -> [f64; OUTPUTS] {
+    let ((block, block_rest), (x, x_rest)) = (block.as_chunks::<4>(), x.as_chunks::<4>());
+    for (a, x) in block.iter().zip(x) {
+        for i in 0..OUTPUTS {
+            s[i] += a[0][i] * x[0] + a[1][i] * x[1] + a[2][i] * x[2] + a[3][i] * x[3];
+        }
+    }
+    for (a, x) in block_rest.iter().zip(x_rest) {
+        for i in 0..OUTPUTS {
+            s[i] += a[i] * x;
+        }
+    }
+    s
 }
 
 struct Glue {

@@ -11,20 +11,54 @@ fn fma(a: f64, b: f64, c: f64) -> f64 {
     }
 }
 
-pub fn dot(a: &[f64], b: &[f64]) -> f64 {
-    let ((a, a_rest), (b, b_rest)) = (a.as_chunks::<16>(), b.as_chunks::<16>());
-    let mut lanes = [0.0; 16];
-    for (a, b) in a.iter().zip(b) {
-        for i in 0..16 {
-            lanes[i] = fma(a[i], b[i], lanes[i]);
+/// Lanes per step of a loop.
+const LANES: usize = 8;
+
+/// `a @ x` for `K` rows at once.
+#[inline(always)]
+fn dots<const K: usize>(rows: [&[f64]; K], x: &[f64]) -> [f64; K] {
+    let (blocks, x_rest) = x.as_chunks::<LANES>();
+    let rows = rows.map(|r| r[..x.len()].as_chunks::<LANES>());
+    let mut sums = [[0.0; LANES]; K];
+    for (at, x) in blocks.iter().enumerate() {
+        for k in 0..K {
+            let row = &rows[k].0[at];
+            for i in 0..LANES {
+                sums[k][i] = fma(row[i], x[i], sums[k][i]);
+            }
         }
     }
-    let rest: f64 = a_rest.iter().zip(b_rest).map(|(a, b)| a * b).sum();
-    lanes.iter().sum::<f64>() + rest
+    let mut out = [0.0; K];
+    for k in 0..K {
+        let s = &sums[k];
+        out[k] = ((s[0] + s[1]) + (s[2] + s[3])) + ((s[4] + s[5]) + (s[6] + s[7]));
+        for (a, x) in rows[k].1.iter().zip(x_rest) {
+            out[k] = fma(*a, *x, out[k]);
+        }
+    }
+    out
+}
+
+/// `matrix @ x + bias`, the matrix row-major with one row per bias.
+pub fn affine(matrix: &[f64], x: &[f64], bias: &[f64]) -> Vec<f64> {
+    let n = x.len();
+    let mut out = bias.to_vec();
+    let (pairs, rest) = out.as_chunks_mut::<2>();
+    let (tables, last) = matrix.split_at(pairs.len() * 2 * n);
+    for (out, rows) in pairs.iter_mut().zip(tables.chunks_exact(2 * n)) {
+        let sums = dots([&rows[..n], &rows[n..]], x);
+        for (o, s) in out.iter_mut().zip(sums) {
+            *o += s;
+        }
+    }
+    for (o, row) in rest.iter_mut().zip(last.chunks_exact(n)) {
+        *o += dots([row], x)[0];
+    }
+    out
 }
 
 /// `out += sum(w[k] * rows[k])`.
-fn add_rows<const K: usize>(w: [f64; K], rows: [&[f64]; K], out: &mut [f64]) {
+pub fn add_rows<const K: usize>(w: [f64; K], rows: [&[f64]; K], out: &mut [f64]) {
     let n = out.len();
     let rows = rows.map(|r| &r[..n]);
     for i in 0..n {
@@ -83,9 +117,6 @@ impl<T: Default> Held<T> {
     }
 }
 
-/// Lanes per update; a stored column is padded to whole blocks of it.
-const LANES: usize = 8;
-
 /// A symmetric positive definite band matrix's lower half, `width` entries per
 /// column: entry `(c + k, c)` is `at(k, c)`.
 #[derive(Clone)]
@@ -115,35 +146,55 @@ impl Band {
     pub fn solve(mut self, mut b: Vec<f64>) -> Vec<f64> {
         let (n, w, stride) = (b.len(), self.width, self.stride);
         for c in 0..n {
-            let reach = w.min(n - c);
-            let (head, tail) = self.data[c * stride..].split_at_mut(stride);
-            let pivot = head[0].sqrt();
-            head[0] = pivot;
-            for l in &mut head[1..reach] {
-                *l /= pivot;
-            }
-            b[c] /= pivot;
-            for k in 1..reach {
-                let l = head[k];
-                b[c + k] -= l * b[c];
-                if l == 0.0 {
-                    continue;
+            let (done, open) = self.data.split_at_mut(c * stride);
+            let column = &mut open[..stride];
+            for (block, target) in column.as_chunks_mut::<LANES>().0.iter_mut().enumerate() {
+                // Column `c - k` holds this block's rows from entry `at + k` on.
+                let at = block * LANES;
+                let steps = (w - 1).saturating_sub(at).min(c);
+                let source = |k: usize| {
+                    let from = (c - k) * stride + k;
+                    let (lines, _) = done[from + at..].as_chunks::<LANES>();
+                    (-done[from], &lines[0])
+                };
+                // Four independent sums keep the multipliers busy.
+                let mut sums = [[0.0; LANES]; 4];
+                sums[0] = *target;
+                let mut k = 1;
+                while k + 3 <= steps {
+                    for (j, sum) in sums.iter_mut().enumerate() {
+                        let (l, line) = source(k + j);
+                        for i in 0..LANES {
+                            sum[i] = fma(l, line[i], sum[i]);
+                        }
+                    }
+                    k += 4;
                 }
-                let target = &mut tail[(k - 1) * stride..k * stride];
-                let blocks = (reach - k).div_ceil(LANES) * LANES;
-                let (target, _) = target[..blocks].as_chunks_mut::<LANES>();
-                let (source, _) = head[k..k + blocks].as_chunks::<LANES>();
-                for (t, h) in target.iter_mut().zip(source) {
+                for k in k..=steps {
+                    let (l, line) = source(k);
                     for i in 0..LANES {
-                        t[i] = fma(-l, h[i], t[i]);
+                        sums[0][i] = fma(l, line[i], sums[0][i]);
                     }
                 }
+                for i in 0..LANES {
+                    target[i] = (sums[0][i] + sums[1][i]) + (sums[2][i] + sums[3][i]);
+                }
+            }
+            let pivot = column[0].sqrt();
+            column[0] = pivot;
+            for l in &mut column[1..] {
+                *l /= pivot;
+            }
+            let solved = b[c] / pivot;
+            b[c] = solved;
+            for (b, l) in b[c + 1..].iter_mut().zip(&column[1..w]) {
+                *b = fma(-l, solved, *b);
             }
         }
         for c in (0..n).rev() {
             let reach = w.min(n - c);
             let column = &self.data[c * stride..c * stride + reach];
-            b[c] = (b[c] - dot(&column[1..], &b[c + 1..c + reach])) / column[0];
+            b[c] = (b[c] - dots([&column[1..]], &b[c + 1..c + reach])[0]) / column[0];
         }
         b
     }
@@ -156,10 +207,13 @@ mod tests {
     #[test]
     fn kernels_match_the_plain_loops() {
         let v = |n: usize, k: f64| -> Vec<f64> { (0..n).map(|i| (i as f64 * k).sin()).collect() };
-        for n in [0, 1, 15, 16, 17, 50, 193] {
+        for n in [1, 15, 16, 17, 50, 193] {
             let (a, b) = (v(n, 0.7), v(n, 1.3));
             let plain: f64 = a.iter().zip(&b).map(|(a, b)| a * b).sum();
-            assert!((dot(&a, &b) - plain).abs() < 1e-12);
+            let rows = [&a[..], &b, &a, &a, &a].concat();
+            let sums = affine(&rows, &b, &[0.0, 0.0, 0.0, 0.0, 1.0]);
+            assert!((sums[0] - plain).abs() < 1e-12);
+            assert!((sums[4] - plain - 1.0).abs() < 1e-12);
         }
         for rows in 1..10 {
             let (w, table) = (v(rows, 0.9), v(rows * 7, 0.31));

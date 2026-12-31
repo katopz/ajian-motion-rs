@@ -5,6 +5,7 @@
 
 use crate::actor::universal;
 use crate::assets;
+use crate::fma::Fused;
 use crate::gait::locomotion::{floor_pitch, place, FootPath};
 use crate::linalg::{mul_mat, mv, norm, unit, NumpyTrig, Vec3};
 use crate::motor::{hand_basis, step, sv3, Performer, SV};
@@ -384,7 +385,7 @@ fn interp_linear(xs: &[f64], ys: &[f64], v: f64) -> f64 {
     };
     let slope = (ys[j + 1] - ys[j]) / (xs[j + 1] - xs[j]);
     // numpy's C loop is contracted on this arch.
-    slope.mul_add(v - xs[j], ys[j])
+    slope.fused(v - xs[j], ys[j])
 }
 
 fn leg(x: &mut Performer, s: f64, j: usize) -> FootPath {

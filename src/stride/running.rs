@@ -2,7 +2,7 @@
 //! the learned running envelope; deviations, support timing and the route
 //! stay shared with the walk.
 
-use super::kernels::{combine, Held};
+use super::kernels::{add_rows, combine, Held};
 use super::phase::{peak, phase_model};
 use super::signal::{gradient, harmonics, interp as lerp, time_noise, Ends, PchipTable, Spline};
 use super::state::{Col, State};
@@ -16,6 +16,8 @@ pub struct Sheet<'a> {
     speeds: Axis<'a>,
     efforts: Axis<'a>,
     table: &'a [f64],
+    /// The table's slope at each speed knot, once a speed next to it is asked for.
+    slopes: Vec<Option<Col>>,
     /// The table at the speed asked for last.
     row: Held<Col>,
 }
@@ -33,7 +35,11 @@ impl<'a> Axis<'a> {
 
     /// The weight of every knot at `v`, held at the ends.
     fn weights(&self, v: f64) -> Col {
-        self.1.eval(v.clamp(self.0[0], self.0[self.0.len() - 1]))
+        self.1.eval(self.clip(v))
+    }
+
+    fn clip(&self, v: f64) -> f64 {
+        v.clamp(self.0[0], self.0[self.0.len() - 1])
     }
 }
 
@@ -43,14 +49,25 @@ impl<'a> Sheet<'a> {
             speeds: Axis::new(speeds),
             efforts: Axis::new(efforts),
             table,
+            slopes: vec![None; speeds.len()],
             row: Held::new(),
         }
     }
 
     pub fn at(&mut self, speed: f64, effort: f64) -> Col {
-        let row = self
-            .row
-            .get(speed, |v| combine(&self.speeds.weights(v), self.table));
+        let row = self.row.get(speed, |v| {
+            let (i, weights) = self.speeds.1.segment(self.speeds.clip(v));
+            let width = self.table.len() / self.slopes.len();
+            for k in [i, i + 1] {
+                self.slopes[k].get_or_insert_with(|| combine(self.speeds.1.slope(k), self.table));
+            }
+            let value = |k: usize| &self.table[k * width..][..width];
+            let slope = |k: usize| self.slopes[k].as_deref().expect("made above");
+            let mut row = vec![0.0; width];
+            let rows = [value(i), value(i + 1), slope(i), slope(i + 1)];
+            add_rows(weights, rows, &mut row);
+            row
+        });
         combine(&self.efforts.weights(effort), row)
     }
 }

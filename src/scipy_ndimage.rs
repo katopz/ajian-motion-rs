@@ -4,6 +4,8 @@
 //! 0.5) with truncate 4.0; phi = exp(-0.5/sigma2 * x^2) normalized; the
 //! kernel is REVERSED for correlation (identity for this symmetric kernel).
 
+use crate::fma::Fused;
+
 pub fn gaussian_filter1d_nearest(x: &[f64], sigma: f64) -> Vec<f64> {
     correlate1d(x, sigma, Mode::Nearest)
 }
@@ -60,25 +62,36 @@ fn sample(x: &[f64], i: i64, mode: Mode) -> f64 {
 /// fuses (exact on radii 6..=40, both modes).
 fn correlate1d(x: &[f64], sigma: f64, mode: Mode) -> Vec<f64> {
     let w = kernel(sigma);
-    let radius = (w.len() / 2) as i64;
-    let vector_end = if radius >= 10 {
-        radius / 8 * 8 - radius
-    } else {
-        -radius
-    };
-    (0..x.len() as i64)
-        .map(|i| {
-            (-radius..0).fold(x[i as usize] * w[radius as usize], |acc, k| {
-                let pair = sample(x, i + k, mode) + sample(x, i - k, mode);
-                let weight = w[(radius + k) as usize];
-                if k < vector_end {
-                    acc + pair * weight
+    let radius = w.len() / 2;
+    let vector_end = if radius >= 10 { radius / 8 * 8 } else { 0 };
+    let r = radius as i64;
+    let padded: Vec<f64> = (-r..x.len() as i64 + r)
+        .map(|i| sample(x, i, mode))
+        .collect();
+    // Sixteen outputs side by side, each summed in scipy's order.
+    const LANES: usize = 16;
+    let mut out = vec![0.0; x.len().next_multiple_of(LANES)];
+    let padded = [padded, vec![0.0; LANES]].concat();
+    for (block, out) in out.as_chunks_mut::<LANES>().0.iter_mut().enumerate() {
+        let line = |at: usize| &padded[block * LANES + at..].as_chunks::<LANES>().0[0];
+        let centre = line(radius);
+        for i in 0..LANES {
+            out[i] = centre[i] * w[radius];
+        }
+        for (k, weight) in w[..radius].iter().enumerate() {
+            let (left, right) = (line(k), line(2 * radius - k));
+            for i in 0..LANES {
+                let pair = left[i] + right[i];
+                out[i] = if k < vector_end {
+                    out[i] + pair * weight
                 } else {
-                    pair.mul_add(weight, acc)
-                }
-            })
-        })
-        .collect()
+                    pair.fused(*weight, out[i])
+                };
+            }
+        }
+    }
+    out.truncate(x.len());
+    out
 }
 
 #[cfg(test)]

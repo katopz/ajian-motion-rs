@@ -5,6 +5,8 @@
 //! `loops_hyperbolic.dispatch.cpp.src` (BSD-3-Clause, converted there from
 //! Intel SVML); see `NOTICE.md`.
 
+use crate::fma::Fused;
+
 /// Row 0 is the interval midpoint, rows 1..=17 the coefficients c0..c16.
 #[rustfmt::skip]
 const LUT: [[u64; 16]; 18] = [
@@ -131,7 +133,7 @@ pub fn tanh(x: f64) -> f64 {
     let i = (high.clamp(0, 0x78_0000) >> 19) as usize;
     let c = |row: usize| f64::from_bits(LUT[row][i]);
     let y = x.abs() - c(0);
-    let r = (1..17).rev().fold(c(17), |r, row| r.mul_add(y, c(row)));
+    let r = (1..17).rev().fold(c(17), |r, row| r.fused(y, c(row)));
     r.copysign(x)
 }
 

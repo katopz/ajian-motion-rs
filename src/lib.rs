@@ -23,6 +23,7 @@ mod compose;
 mod conversational_hands;
 pub mod dense;
 pub mod export;
+mod fma;
 pub mod format;
 mod gait;
 mod gesture_pose;

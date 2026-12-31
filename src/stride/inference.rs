@@ -2,7 +2,7 @@
 //! harmonics. It sees five neighbouring half-strides at once and returns
 //! Fourier coefficients, splined over the stride phase.
 
-use super::kernels::{combine, dot};
+use super::kernels::{affine, combine};
 use super::signal::{gradient_step, harmonics, Ends, Spline};
 use super::state::{Col, State};
 use super::weights::{group, Group};
@@ -12,9 +12,8 @@ use crate::rng::Generator;
 const Z: usize = 12;
 
 fn dense(z: &[f64], params: &Group, layer: &str) -> Col {
-    let w = params.arr(&format!("{layer}.weight"));
-    let b = params.vec(&format!("{layer}.bias"));
-    (0..w.len0()).map(|i| dot(z, w.row(i)) + b[i]).collect()
+    let w = params.vec(&format!("{layer}.weight"));
+    affine(w, z, params.vec(&format!("{layer}.bias")))
 }
 
 fn act(z: Col) -> Col {

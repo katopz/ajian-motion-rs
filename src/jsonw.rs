@@ -2,9 +2,11 @@
 //! separators=(',',':'))` over `serde_json::Value` (parsed with
 //! `preserve_order`, so object insertion order survives the round trip).
 
+use std::fmt::Write;
+
 use serde_json::Value;
 
-use crate::pyfloat::py_repr;
+use crate::pyfloat::push_repr;
 
 pub fn dumps(v: &Value) -> String {
     let mut out = String::new();
@@ -18,12 +20,11 @@ fn write_value(v: &Value, out: &mut String) {
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Number(n) => {
             if let Some(i) = n.as_i64() {
-                out.push_str(&i.to_string());
+                write!(out, "{i}").expect("a string takes any text");
             } else if let Some(u) = n.as_u64() {
-                out.push_str(&u.to_string());
+                write!(out, "{u}").expect("a string takes any text");
             } else {
-                let f = n.as_f64().expect("number is f64");
-                out.push_str(&py_repr(f));
+                push_repr(n.as_f64().expect("number is f64"), out);
             }
         }
         Value::String(s) => write_string(s, out),

@@ -1,7 +1,7 @@
 //! The signal helpers of `movement/stride/phase.py`, and the scipy/numpy
 //! interpolation shapes the stride modules need.
 
-use super::kernels::combine_into;
+use super::kernels::add_rows;
 use super::vectors::PI2;
 use crate::linalg::{solve_tridiagonal, Vec3};
 use crate::rng::Generator;
@@ -192,8 +192,10 @@ impl Spline {
         }
     }
 
-    pub fn eval(&self, v: f64) -> Vec<f64> {
-        let (n, w) = (self.x.len(), self.width);
+    /// The segment `i` of `v`, and its weights for the values at `i` and
+    /// `i + 1`, then for the slopes there.
+    pub fn segment(&self, v: f64) -> (usize, [f64; 4]) {
+        let n = self.x.len();
         let i = self
             .x
             .partition_point(|k| *k <= v)
@@ -205,13 +207,21 @@ impl Spline {
         let u = s / h;
         let (u2, v) = (u * u, 1.0 - u);
         let rise = u2 * (3.0 - 2.0 * u);
+        (i, [1.0 - rise, rise, s * v * v, -s * u * v])
+    }
+
+    /// The slopes at knot `i`.
+    pub fn slope(&self, i: usize) -> &[f64] {
+        &self.slope[i * self.width..][..self.width]
+    }
+
+    pub fn eval(&self, v: f64) -> Vec<f64> {
+        let w = self.width;
+        let (i, weights) = self.segment(v);
+        let value = |i: usize| &self.y[i * w..][..w];
         let mut out = vec![0.0; w];
-        combine_into(&[1.0 - rise, rise], &self.y[i * w..(i + 2) * w], &mut out);
-        combine_into(
-            &[s * v * v, -s * u * v],
-            &self.slope[i * w..(i + 2) * w],
-            &mut out,
-        );
+        let rows = [value(i), value(i + 1), self.slope(i), self.slope(i + 1)];
+        add_rows(weights, rows, &mut out);
         out
     }
 }

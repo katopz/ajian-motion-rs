@@ -404,7 +404,8 @@ function draw() {
   const { yaw, pitch } = camera, away = camera.away * Math.max(1, .8 * h / w);
   const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
   const eye = target.map((v, i) => v + back[i] * away);
-  const x = unit(cross([0, 1, 0], back)), y = cross(back, x), f = 1 / Math.tan(.29), near = .1, far = 60;
+  // The engine's space is left-handed (+X is the actor's right), so the screen's right is the other way round.
+  const x = unit(cross(back, [0, 1, 0])), y = cross(x, back), f = 1 / Math.tan(.29), near = .1, far = 60;
   const look = [x[0], y[0], back[0], 0, x[1], y[1], back[1], 0, x[2], y[2], back[2], 0, -dot(x, eye), -dot(y, eye), -dot(back, eye), 1];
   const lens = [f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0];
   const view = times(lens, look);
@@ -536,7 +537,7 @@ function start() {
   canvas.onpointerdown = e => canvas.setPointerCapture(e.pointerId);
   canvas.onpointermove = e => {
     if (!e.buttons) return;
-    camera.yaw -= e.movementX * .008;
+    camera.yaw += e.movementX * .008;
     camera.pitch = Math.min(1.4, Math.max(.02, camera.pitch + e.movementY * .006));
   };
   canvas.addEventListener('wheel', e => {

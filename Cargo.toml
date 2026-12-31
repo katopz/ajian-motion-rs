@@ -1,0 +1,21 @@
+[package]
+name = "ajian-motion"
+version = "6.4.0"
+edition = "2021"
+description = "Rust port of Ajian Motion: procedural walk, run, sprint, routes, gestures and scenes, byte-identical to the original engine"
+license = "MIT"
+repository = "https://github.com/katopz/ajian-motion-rs"
+keywords = ["animation", "procedural", "motion", "gait", "bvh"]
+
+[dependencies]
+# Key order and exact float parsing are part of the byte contract.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+thiserror = "2"
+
+[[bin]]
+name = "ajian-motion"
+path = "src/main.rs"
+
+# The tests replay whole clips.
+[profile.dev]
+opt-level = 1

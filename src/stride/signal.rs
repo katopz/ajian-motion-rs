@@ -1,0 +1,240 @@
+//! The signal helpers of `movement/stride/phase.py`, and the scipy/numpy
+//! interpolation shapes the stride modules need.
+
+use super::kernels::combine_into;
+use super::vectors::PI2;
+use crate::linalg::{solve_tridiagonal, Vec3};
+use crate::rng::Generator;
+use crate::scipy_interp::{cubic_spline_not_a_knot, Pchip};
+
+/// `harmonics(phase, h)`: `[1, cos.., sin..]`.
+pub fn harmonics(phase: f64, h: usize) -> Vec<f64> {
+    let mut row = vec![1.0; 2 * h + 1];
+    for k in 1..=h {
+        let (s, c) = (phase * PI2 * k as f64).sin_cos();
+        row[k] = c;
+        row[h + k] = s;
+    }
+    row
+}
+
+/// `time_noise(x, keys, grain, sd, offset)`: a not-a-knot spline through
+/// clipped normals, one per grid cell. Draws advance `keys`, so call order matters.
+pub fn time_noise(x: &[f64], keys: &mut Generator, grain: f64, sd: f64, offset: f64) -> Vec<f64> {
+    let x: Vec<f64> = x.iter().map(|v| v / grain + offset).collect();
+    let lo = x.iter().copied().fold(f64::INFINITY, f64::min).floor() - 2.0;
+    let hi = x.iter().copied().fold(f64::NEG_INFINITY, f64::max).ceil() + 3.0;
+    let grid: Vec<f64> = (0..(hi - lo) as usize).map(|i| lo + i as f64).collect();
+    let z: Vec<f64> = keys
+        .normals(grid.len())
+        .iter()
+        .map(|v| v.clamp(-2.0, 2.0))
+        .collect();
+    let spline = cubic_spline_not_a_knot(&grid, &z);
+    x.iter().map(|v| spline.eval(*v) * sd).collect()
+}
+
+/// `np.interp(x, xp, fp)` at one point.
+pub fn interp(x: f64, xp: &[f64], fp: &[f64]) -> f64 {
+    let n = xp.len();
+    // `<`, not `<=`: on a repeated first knot numpy reads the last repeat.
+    if x.is_nan() || x < xp[0] {
+        return fp[0];
+    }
+    if x >= xp[n - 1] {
+        return fp[n - 1];
+    }
+    let j = xp.partition_point(|k| *k <= x) - 1;
+    (fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j]) * (x - xp[j]) + fp[j]
+}
+
+/// `sample(x, v, t)` for one column over many points.
+pub fn sample(x: &[f64], v: &[f64], t: &[f64]) -> Vec<f64> {
+    t.iter().map(|t| interp(*t, x, v)).collect()
+}
+
+pub fn sample3(x: &[f64], v: &[Vec3], t: &[f64]) -> Vec<Vec3> {
+    t.iter().map(|t| interp3(*t, x, v)).collect()
+}
+
+pub fn interp3(t: f64, x: &[f64], v: &[Vec3]) -> Vec3 {
+    let n = x.len();
+    if t.is_nan() || t < x[0] {
+        return v[0];
+    }
+    if t >= x[n - 1] {
+        return v[n - 1];
+    }
+    let j = x.partition_point(|k| *k <= t) - 1;
+    std::array::from_fn(|c| (v[j + 1][c] - v[j][c]) / (x[j + 1] - x[j]) * (t - x[j]) + v[j][c])
+}
+
+/// `cumulative_trapezoid(v, x=t, initial=0)`.
+pub fn integrate(v: &[f64], t: &[f64]) -> Vec<f64> {
+    let mut sum = 0.0;
+    let mut out = vec![0.0; v.len()];
+    for i in 1..v.len() {
+        sum += (t[i] - t[i - 1]) * (v[i] + v[i - 1]) / 2.0;
+        out[i] = sum;
+    }
+    out
+}
+
+/// `np.gradient(y, x)` with a coordinate array.
+pub fn gradient(y: &[f64], x: &[f64]) -> Vec<f64> {
+    let n = y.len();
+    let mut out = vec![0.0; n];
+    for i in 1..n - 1 {
+        let (a, b) = (x[i] - x[i - 1], x[i + 1] - x[i]);
+        out[i] =
+            -b / (a * (a + b)) * y[i - 1] + (b - a) / (a * b) * y[i] + a / (b * (a + b)) * y[i + 1];
+    }
+    out[0] = (y[1] - y[0]) / (x[1] - x[0]);
+    out[n - 1] = (y[n - 1] - y[n - 2]) / (x[n - 1] - x[n - 2]);
+    out
+}
+
+/// `np.gradient(y, step)`.
+pub fn gradient_step(y: &[f64], step: f64) -> Vec<f64> {
+    let n = y.len();
+    let mut out = vec![0.0; n];
+    for i in 1..n - 1 {
+        out[i] = (y[i + 1] - y[i - 1]) / (2.0 * step);
+    }
+    out[0] = (y[1] - y[0]) / step;
+    out[n - 1] = (y[n - 1] - y[n - 2]) / step;
+    out
+}
+
+/// `interpolate(t, knots, value)`: PCHIP through `(time, value)` pairs, held
+/// at both ends; the constant `value` without knots.
+pub fn interpolate(t: &[f64], knots: &[[f64; 2]], value: f64) -> Vec<f64> {
+    if knots.is_empty() {
+        return vec![value; t.len()];
+    }
+    let x: Vec<f64> = knots.iter().map(|k| k[0]).collect();
+    let y: Vec<f64> = knots.iter().map(|k| k[1]).collect();
+    let (lo, hi) = (x[0], x[x.len() - 1]);
+    let curve = Pchip::new(&x, &y);
+    t.iter().map(|t| curve.eval(t.clamp(lo, hi))).collect()
+}
+
+#[derive(Clone, Copy)]
+pub enum Ends {
+    NotAKnot,
+    Natural,
+}
+
+/// `CubicSpline(x, y, axis=0)` over a table: `y` is row-major, one row per knot.
+/// Extrapolates with the end segments, as scipy does.
+pub struct Spline {
+    x: Vec<f64>,
+    y: Vec<f64>,
+    slope: Vec<f64>,
+    width: usize,
+}
+
+impl Spline {
+    pub fn new(x: &[f64], y: &[f64], ends: Ends) -> Self {
+        let (n, width) = (x.len(), y.len() / x.len());
+        assert!(n >= 4, "spline tables have four knots or more");
+        let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
+        let (mut lower, mut upper, mut diag) = (vec![0.0; n - 1], vec![0.0; n - 1], vec![0.0; n]);
+        for i in 1..n - 1 {
+            lower[i - 1] = h[i];
+            diag[i] = 2.0 * (h[i - 1] + h[i]);
+            upper[i] = h[i - 1];
+        }
+        let (d0, d1) = (x[2] - x[0], x[n - 1] - x[n - 3]);
+        match ends {
+            Ends::NotAKnot => {
+                (diag[0], upper[0]) = (h[1], d0);
+                (diag[n - 1], lower[n - 2]) = (h[n - 3], d1);
+            }
+            Ends::Natural => {
+                (diag[0], upper[0]) = (2.0, 1.0);
+                (diag[n - 1], lower[n - 2]) = (2.0, 1.0);
+            }
+        }
+        let mut slope = vec![0.0; y.len()];
+        for c in 0..width {
+            let m: Vec<f64> = (0..n - 1)
+                .map(|i| (y[(i + 1) * width + c] - y[i * width + c]) / h[i])
+                .collect();
+            let mut rhs = vec![0.0; n];
+            for i in 1..n - 1 {
+                rhs[i] = 3.0 * (h[i] * m[i - 1] + h[i - 1] * m[i]);
+            }
+            match ends {
+                Ends::NotAKnot => {
+                    rhs[0] = ((h[0] + 2.0 * d0) * h[1] * m[0] + h[0] * h[0] * m[1]) / d0;
+                    rhs[n - 1] = (h[n - 2] * h[n - 2] * m[n - 3]
+                        + (2.0 * d1 + h[n - 2]) * h[n - 3] * m[n - 2])
+                        / d1;
+                }
+                Ends::Natural => {
+                    rhs[0] = 3.0 * m[0];
+                    rhs[n - 1] = 3.0 * m[n - 2];
+                }
+            }
+            for (i, s) in solve_tridiagonal(lower.clone(), diag.clone(), upper.clone(), rhs)
+                .into_iter()
+                .enumerate()
+            {
+                slope[i * width + c] = s;
+            }
+        }
+        Spline {
+            x: x.to_vec(),
+            y: y.to_vec(),
+            slope,
+            width,
+        }
+    }
+
+    pub fn eval(&self, v: f64) -> Vec<f64> {
+        let (n, w) = (self.x.len(), self.width);
+        let i = self
+            .x
+            .partition_point(|k| *k <= v)
+            .saturating_sub(1)
+            .min(n - 2);
+        let h = self.x[i + 1] - self.x[i];
+        let s = v - self.x[i];
+        // The Hermite basis of the segment.
+        let u = s / h;
+        let (u2, v) = (u * u, 1.0 - u);
+        let rise = u2 * (3.0 - 2.0 * u);
+        let mut out = vec![0.0; w];
+        combine_into(&[1.0 - rise, rise], &self.y[i * w..(i + 2) * w], &mut out);
+        combine_into(
+            &[s * v * v, -s * u * v],
+            &self.slope[i * w..(i + 2) * w],
+            &mut out,
+        );
+        out
+    }
+}
+
+/// `PchipInterpolator(x, y, axis=0)` over a row-major table.
+pub struct PchipTable(Vec<Pchip>);
+
+impl PchipTable {
+    pub fn new(x: &[f64], y: &[f64]) -> Self {
+        let width = y.len() / x.len();
+        PchipTable(
+            (0..width)
+                .map(|c| {
+                    Pchip::new(
+                        x,
+                        &y.iter().skip(c).step_by(width).copied().collect::<Vec<_>>(),
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    pub fn eval(&self, v: f64) -> Vec<f64> {
+        self.0.iter().map(|p| p.eval(v)).collect()
+    }
+}

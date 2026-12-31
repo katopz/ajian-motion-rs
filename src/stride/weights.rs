@@ -1,0 +1,212 @@
+//! `movement/stride/weights.py`: the fitted parameters in the upstream
+//! `model/stride-v1.npz`, embedded byte for byte and decoded once.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
+
+static MODEL: &[u8] = include_bytes!("../../assets/model/stride-v1.npz");
+
+/// A C-order array. `complex64` fields carry a trailing `[re, im]` axis.
+pub struct Array {
+    pub shape: Vec<usize>,
+    pub data: Vec<f64>,
+}
+
+impl Array {
+    pub fn len0(&self) -> usize {
+        self.shape[0]
+    }
+
+    /// Entry `i` of the first axis, flattened.
+    pub fn row(&self, i: usize) -> &[f64] {
+        let w = self.data.len() / self.shape[0];
+        &self.data[i * w..(i + 1) * w]
+    }
+}
+
+#[derive(Default)]
+pub struct Group {
+    arrays: HashMap<String, Array>,
+    texts: HashMap<String, Vec<String>>,
+}
+
+impl Group {
+    pub fn arr(&self, field: &str) -> &Array {
+        self.arrays
+            .get(field)
+            .unwrap_or_else(|| panic!("stride weights: no array {field}"))
+    }
+
+    pub fn vec(&self, field: &str) -> &[f64] {
+        &self.arr(field).data
+    }
+
+    pub fn text(&self, field: &str) -> &[String] {
+        self.texts
+            .get(field)
+            .unwrap_or_else(|| panic!("stride weights: no names {field}"))
+    }
+}
+
+/// `weights.group(name)`.
+pub fn group(name: &str) -> &'static Group {
+    static GROUPS: OnceLock<HashMap<String, Group>> = OnceLock::new();
+    let groups = GROUPS.get_or_init(|| parse(MODEL));
+    groups
+        .get(name)
+        .unwrap_or_else(|| panic!("stride weights: no group {name}"))
+}
+
+fn u16le(b: &[u8], at: usize) -> usize {
+    u16::from_le_bytes([b[at], b[at + 1]]) as usize
+}
+
+fn u32le(b: &[u8], at: usize) -> usize {
+    u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize
+}
+
+fn parse(zip: &[u8]) -> HashMap<String, Group> {
+    let end = (0..=zip.len() - 22)
+        .rev()
+        .find(|&i| zip[i..].starts_with(b"PK\x05\x06"))
+        .expect("zip directory");
+    let mut at = u32le(zip, end + 16);
+    let mut members = Vec::new();
+    for _ in 0..u16le(zip, end + 10) {
+        let (method, packed, size) = (
+            u16le(zip, at + 10),
+            u32le(zip, at + 20),
+            u32le(zip, at + 24),
+        );
+        let (name_len, extra, comment) = (
+            u16le(zip, at + 28),
+            u16le(zip, at + 30),
+            u16le(zip, at + 32),
+        );
+        let local = u32le(zip, at + 42);
+        let name = std::str::from_utf8(&zip[at + 46..at + 46 + name_len]).expect("member name");
+        let start = local + 30 + u16le(zip, local + 26) + u16le(zip, local + 28);
+        let body = &zip[start..start + packed];
+        members.push((name, method, body, size));
+        at += 46 + name_len + extra + comment;
+    }
+    let mut groups: HashMap<String, Group> = HashMap::new();
+    for ((name, ..), raw) in members.iter().zip(unpack(&members)) {
+        let (g, field) = name
+            .trim_end_matches(".npy")
+            .split_once('/')
+            .expect("group/field");
+        read_npy(&raw, field, groups.entry(g.to_string()).or_default());
+    }
+    groups
+}
+
+/// Every member's bytes, largest first over a few threads: this is most of what
+/// a single clip on the command line costs.
+fn unpack(members: &[(&str, usize, &[u8], usize)]) -> Vec<Vec<u8>> {
+    let one = |i: usize| {
+        let (name, method, body, size) = members[i];
+        let raw = match method {
+            0 => body.to_vec(),
+            8 => crate::inflate::inflate(body, size),
+            m => panic!("zip method {m}"),
+        };
+        assert_eq!(raw.len(), size, "member {name}");
+        raw
+    };
+    let mut order: Vec<usize> = (0..members.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(members[i].3));
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mine = || order.get(next.fetch_add(1, Ordering::Relaxed));
+        std::iter::from_fn(mine).map(|&i| (i, one(i))).collect()
+    };
+    let mut out = vec![Vec::new(); members.len()];
+    std::thread::scope(|s| {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(6));
+        // A platform without threads leaves all of it to this one.
+        let others: Vec<_> = (1..threads)
+            .filter_map(|_| std::thread::Builder::new().spawn_scoped(s, work).ok())
+            .collect();
+        let mut done: Vec<(usize, Vec<u8>)> = work();
+        for other in others {
+            done.extend(other.join().expect("unpack"));
+        }
+        for (i, raw) in done {
+            out[i] = raw;
+        }
+    });
+    out
+}
+
+fn read_npy(raw: &[u8], field: &str, into: &mut Group) {
+    assert!(raw.starts_with(b"\x93NUMPY\x01"), "npy v1 member");
+    let body = 10 + u16le(raw, 8);
+    let header = std::str::from_utf8(&raw[10..body]).expect("npy header");
+    assert!(header.contains("'fortran_order': False"), "C order");
+    let quoted = |key: &str| header.split_once(key).expect(key).1;
+    let descr = quoted("'descr': '").split('\'').next().unwrap();
+    let shape: Vec<usize> = quoted("'shape': (")
+        .split(')')
+        .next()
+        .unwrap()
+        .split(',')
+        .filter_map(|s| s.trim().parse().ok())
+        .collect();
+    let data = &raw[body..];
+    let floats = |shape: Vec<usize>, data: Vec<f64>| {
+        assert_eq!(shape.iter().product::<usize>(), data.len(), "{field}");
+        Array { shape, data }
+    };
+    let f32s = || {
+        let words = data.as_chunks::<4>().0.iter();
+        words
+            .map(|c| f32::from_le_bytes(*c) as f64)
+            .collect::<Vec<_>>()
+    };
+    match descr {
+        "<f8" => {
+            let words = data.as_chunks::<8>().0.iter();
+            let v = words.map(|c| f64::from_le_bytes(*c)).collect();
+            into.arrays.insert(field.into(), floats(shape, v));
+        }
+        "<f4" => {
+            into.arrays.insert(field.into(), floats(shape, f32s()));
+        }
+        "<c8" => {
+            let mut shape = shape;
+            shape.push(2);
+            into.arrays.insert(field.into(), floats(shape, f32s()));
+        }
+        d if d.starts_with("<U") => {
+            let width: usize = d[2..].parse().expect("text width");
+            let names = data
+                .chunks_exact(4 * width)
+                .map(|c| {
+                    let letters = c.as_chunks::<4>().0.iter();
+                    letters
+                        .filter_map(|u| char::from_u32(u32::from_le_bytes(*u)))
+                        .filter(|c| *c != '\0')
+                        .collect()
+                })
+                .collect();
+            into.texts.insert(field.into(), names);
+        }
+        d => panic!("dtype {d}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_group_reads_whole() {
+        assert_eq!(group("walk").text("channels").len(), 50);
+        assert_eq!(group("drive").arr("coeff").shape, [16, 7, 15, 36]);
+        assert_eq!(group("quiet").arr("modes").shape, [10, 25, 7, 2]);
+        assert_eq!(group("arms").vec("digits")[..2], [0.095, 0.185]);
+        assert_eq!(group("predict").arr("detail.4.weight").shape, [750, 192]);
+    }
+}

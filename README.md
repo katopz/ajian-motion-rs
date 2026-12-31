@@ -28,7 +28,7 @@ the spot, offline. The 15 bundled motions are there too, as finished clips.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/card-dark.png">
-  <img alt="ajian-motion-rs card. Four seconds of running: 43.6 ms in Python, 11.2 ms in Rust with the same output (3.9x), 7.26 ms through the typed API (6.0x). The command ajian-motion --example walk: 283.3 ms against 17.2 ms (16x)." src="bench/card-light.png">
+  <img alt="ajian-motion-rs card. Four seconds of running: 39.8 ms in Python, 8.38 ms in Rust with the same output (4.7x), 6.15 ms through the typed API (6.5x). The command ajian-motion --example walk: 258.4 ms against 13.9 ms (19x)." src="bench/card-light.png">
 </picture>
 
 ## From Rust
@@ -112,9 +112,8 @@ there, and other platforms are not tested. What is known to differ:
 </picture>
 
 `scripts/bench.py` times both engines on the same clips, interleaved, and compares
-their output. The machine, an Apple M5 Ultra, was busy with other work, so read
-the ratios rather than the times. A second run agreed to within 1x on the clips
-and loops and gave 9x to 44x for the commands.
+their output. The machine, an Apple M5 Ultra, had nothing else to do. A second run
+agreed to within 3% on the clips and loops and within 9% on the commands.
 
 "JSON" is the original's document, "typed" is `motion` or `cycle` with
 `Detail::Body`; the `command:` rows start the program and write (or check) a file.
@@ -124,20 +123,20 @@ and loops and gave 9x to 44x for the commands.
 
 | clip | upstream | port, JSON | | port, typed | |
 |---|---:|---:|---:|---:|---:|
-| walk, 4 s | 29.8 | 8.65 | 3x | 5.86 | 5x |
-| run, 4 s | 43.6 | 11.19 | 4x | 7.26 | 6x |
-| sprint, 5.4 s | 56.7 | 16.41 | 3x | 11.47 | 5x |
-| run, 4 s, turn 60° | 43.9 | 11.58 | 4x | 7.57 | 6x |
-| walk, 9 s, turn -90° | 47.8 | 14.94 | 3x | 9.47 | 5x |
-| walk loop (upstream: 1.5 s clip) | 19.6 | | | 1.90 | 10x |
-| run loop (upstream: 1.5 s clip) | 29.2 | | | 2.04 | 14x |
-| sprint loop (upstream: 1.5 s clip) | 33.6 | | | 2.34 | 14x |
-| command: --example walk | 283.3 | 17.20 | 16x | | |
-| command: --example sit | 221.3 | 6.43 | 34x | | |
-| command: --route | 433.8 | 43.93 | 10x | | |
-| command: --scene | 315.6 | 11.05 | 29x | | |
-| command: --input | 558.9 | 33.68 | 17x | | |
-| command: --check | 548.1 | 9.75 | 56x | | |
+| walk, 4 s | 27.4 | 5.98 | 5x | 4.87 | 6x |
+| run, 4 s | 39.8 | 8.38 | 5x | 6.15 | 6x |
+| sprint, 5.4 s | 52.7 | 12.46 | 4x | 9.63 | 5x |
+| run, 4 s, turn 60° | 40.6 | 8.59 | 5x | 6.40 | 6x |
+| walk, 9 s, turn -90° | 45.0 | 9.88 | 5x | 7.76 | 6x |
+| walk loop (upstream: 1.5 s clip) | 18.5 | | | 1.55 | 12x |
+| run loop (upstream: 1.5 s clip) | 27.3 | | | 1.70 | 16x |
+| sprint loop (upstream: 1.5 s clip) | 31.7 | | | 1.95 | 16x |
+| command: --example walk | 258.4 | 13.90 | 19x | | |
+| command: --example sit | 202.2 | 5.27 | 38x | | |
+| command: --route | 335.1 | 32.21 | 10x | | |
+| command: --scene | 228.3 | 6.91 | 33x | | |
+| command: --input | 364.9 | 15.87 | 23x | | |
+| command: --check | 467.0 | 7.85 | 60x | | |
 
 </details>
 

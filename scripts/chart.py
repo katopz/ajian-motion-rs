@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "bench"
-MACHINE = "Apple M5 Ultra, busy with other work"
+MACHINE = "Apple M5 Ultra, otherwise idle"
 FONT = "-apple-system, Segoe UI, Helvetica, Arial, sans-serif"
 # The colours follow ARMS. Checked for colour-blind separation.
 THEMES = {

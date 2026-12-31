@@ -85,7 +85,8 @@ their output.
 Median milliseconds on an Apple M5 Ultra that was busy with other work, so read
 the ratios rather than the times. "JSON" is the original's document, "typed" is
 `motion` or `cycle` with `Detail::Body`; the `command:` rows start the program
-and write (or check) a file.
+and write (or check) a file. A second run agreed to within 1x on the clips and loops
+and gave 9x to 44x for the commands.
 
 | clip | upstream | port, JSON | | port, typed | |
 |---|---:|---:|---:|---:|---:|

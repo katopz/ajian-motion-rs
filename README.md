@@ -21,6 +21,15 @@ Upstream's [documentation](https://github.com/Ajian-Motion/ajian-motion/tree/mai
 applies as it stands. The viewer and the Ajian character are not part of this
 repository.
 
+**See the motions:** save [`docs/examples.html`](https://raw.githubusercontent.com/katopz/ajian-motion-rs/main/docs/examples.html)
+and open it in a browser. It plays 22 clips written by this port on a plain
+figure, with the command for each, and works offline.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/card-dark.png">
+  <img alt="ajian-motion-rs card. Four seconds of running: 43.6 ms in Python, 11.2 ms in Rust with the same output (3.9x), 7.26 ms through the typed API (6.0x). The command ajian-motion --example walk: 283.3 ms against 17.2 ms (16x)." src="bench/card-light.png">
+</picture>
+
 ## From Rust
 
 ```rust
@@ -79,14 +88,21 @@ there, and other platforms are not tested. What is known to differ:
 
 ## Speed
 
-`scripts/bench.py` times both engines on the same clips, interleaved, and compares
-their output.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="bench/chart-dark.svg">
+  <img alt="Median milliseconds per task, Python against Rust. The table below has every number." src="bench/chart-light.svg">
+</picture>
 
-Median milliseconds on an Apple M5 Ultra that was busy with other work, so read
-the ratios rather than the times. "JSON" is the original's document, "typed" is
-`motion` or `cycle` with `Detail::Body`; the `command:` rows start the program
-and write (or check) a file. A second run agreed to within 1x on the clips and loops
-and gave 9x to 44x for the commands.
+`scripts/bench.py` times both engines on the same clips, interleaved, and compares
+their output. The machine, an Apple M5 Ultra, was busy with other work, so read
+the ratios rather than the times. A second run agreed to within 1x on the clips
+and loops and gave 9x to 44x for the commands.
+
+"JSON" is the original's document, "typed" is `motion` or `cycle` with
+`Detail::Body`; the `command:` rows start the program and write (or check) a file.
+
+<details>
+<summary>Every number, median milliseconds</summary>
 
 | clip | upstream | port, JSON | | port, typed | |
 |---|---:|---:|---:|---:|---:|
@@ -105,6 +121,10 @@ and gave 9x to 44x for the commands.
 | command: --input | 558.9 | 33.68 | 17x | | |
 | command: --check | 548.1 | 9.75 | 56x | | |
 
+</details>
+
+[Raw medians](bench/results.json)
+
 ## Following upstream
 
 ```sh
@@ -113,7 +133,9 @@ scripts/upstream.sh oracle      # upstream and its Python, into .raw/
 cargo build --release --bins --examples
 .raw/ajian-venv/bin/python scripts/sweep.py 0 1000
 .raw/ajian-venv/bin/python scripts/sweep.py --pin       # and --pin-vrm
-.raw/ajian-venv/bin/python scripts/bench.py
+.raw/ajian-venv/bin/python scripts/bench.py --json bench/results.json
+python3 scripts/chart.py        # the figures above
+python3 scripts/examples.py     # docs/examples.html
 ```
 
 A new release is ported when the sweep is clean against it; then `UPSTREAM`, the

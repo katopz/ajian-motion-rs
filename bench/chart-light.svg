@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="912" viewBox="0 0 940 912" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Ajian Motion in Python against the Rust port, median milliseconds per task">
+<rect width="940" height="912" fill="#ffffff"/>
+<text x="20" y="30" font-size="18" font-weight="600" text-anchor="start" fill="#191919">Ajian Motion   /   Python and Rust</text>
+<text x="20" y="54" font-size="13" font-weight="400" text-anchor="start" fill="#666666">Apple M5 Ultra, busy with other work · median of 15 interleaved rounds, 5 for the program runs</text>
+<path d="M20 73h10.00a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-10.00z" fill="#3776AB"/>
+<text x="41" y="84" font-size="13" font-weight="400" text-anchor="start" fill="#191919">Ajian Motion, Python</text>
+<path d="M197 73h10.00a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-10.00z" fill="#d14400"/>
+<text x="218" y="84" font-size="13" font-weight="400" text-anchor="start" fill="#191919">ajian-motion-rs, same output</text>
+<path d="M426.8 73h10.00a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-10.00z" fill="#00b894"/>
+<text x="447.8" y="84" font-size="13" font-weight="400" text-anchor="start" fill="#191919">ajian-motion-rs, typed API</text>
+<text x="20" y="118" font-size="14" font-weight="600" text-anchor="start" fill="#191919">Make a clip</text>
+<text x="194" y="118" font-size="12" font-weight="400" text-anchor="start" fill="#666666">in a running process</text>
+<text x="20" y="158.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">walk, 4 s</text>
+<path d="M194 134h274.58a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-274.58z" fill="#3776AB"/>
+<text x="480.579" y="144.5" font-size="12" fill="#191919">29.8 ms</text>
+<path d="M194 148h76.87a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-76.87z" fill="#d14400"/>
+<text x="282.874" y="158.5" font-size="12" fill="#191919">8.65 ms<tspan dx="7" font-weight="700">3.4×</tspan></text>
+<path d="M194 162h50.82a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-50.82z" fill="#00b894"/>
+<text x="256.823" y="172.5" font-size="12" fill="#191919">5.86 ms<tspan dx="7" font-weight="700">5.1×</tspan></text>
+<text x="20" y="212.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">run, 4 s</text>
+<path d="M194 188h403.87a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-403.87z" fill="#3776AB"/>
+<text x="609.872" y="198.5" font-size="12" fill="#191919">43.6 ms</text>
+<path d="M194 202h100.70a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-100.70z" fill="#d14400"/>
+<text x="306.7" y="212.5" font-size="12" fill="#191919">11.2 ms<tspan dx="7" font-weight="700">3.9×</tspan></text>
+<path d="M194 216h63.91a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-63.91z" fill="#00b894"/>
+<text x="269.905" y="226.5" font-size="12" fill="#191919">7.26 ms<tspan dx="7" font-weight="700">6.0×</tspan></text>
+<text x="20" y="266.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">sprint, 5.4 s</text>
+<path d="M194 242h526.00a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-526.00z" fill="#3776AB"/>
+<text x="732" y="252.5" font-size="12" fill="#191919">56.7 ms</text>
+<path d="M194 256h149.55a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-149.55z" fill="#d14400"/>
+<text x="355.548" y="266.5" font-size="12" fill="#191919">16.4 ms<tspan dx="7" font-weight="700">3.5×</tspan></text>
+<path d="M194 270h103.26a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-103.26z" fill="#00b894"/>
+<text x="309.264" y="280.5" font-size="12" fill="#191919">11.5 ms<tspan dx="7" font-weight="700">4.9×</tspan></text>
+<text x="20" y="320.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">run, 4 s, turn 60°</text>
+<path d="M194 296h406.92a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-406.92z" fill="#3776AB"/>
+<text x="612.918" y="306.5" font-size="12" fill="#191919">43.9 ms</text>
+<path d="M194 310h104.33a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-104.33z" fill="#d14400"/>
+<text x="310.333" y="320.5" font-size="12" fill="#191919">11.6 ms<tspan dx="7" font-weight="700">3.8×</tspan></text>
+<path d="M194 324h66.83a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-66.83z" fill="#00b894"/>
+<text x="272.83" y="334.5" font-size="12" fill="#191919">7.57 ms<tspan dx="7" font-weight="700">5.8×</tspan></text>
+<text x="20" y="374.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">walk, 9 s, turn -90°</text>
+<path d="M194 350h443.44a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-443.44z" fill="#3776AB"/>
+<text x="649.443" y="360.5" font-size="12" fill="#191919">47.8 ms</text>
+<path d="M194 364h135.73a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-135.73z" fill="#d14400"/>
+<text x="341.735" y="374.5" font-size="12" fill="#191919">14.9 ms<tspan dx="7" font-weight="700">3.2×</tspan></text>
+<path d="M194 378h84.55a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-84.55z" fill="#00b894"/>
+<text x="290.55" y="388.5" font-size="12" fill="#191919">9.47 ms<tspan dx="7" font-weight="700">5.1×</tspan></text>
+<text x="20" y="434" font-size="14" font-weight="600" text-anchor="start" fill="#191919">Make a loop</text>
+<text x="194" y="434" font-size="12" font-weight="400" text-anchor="start" fill="#666666">one seamless stride; the original has no loops, so its bar is its shortest clip, 1.5 s</text>
+<text x="20" y="467.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">walk loop</text>
+<path d="M194 450h305.15a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-305.15z" fill="#3776AB"/>
+<text x="511.155" y="460.5" font-size="12" fill="#191919">19.6 ms</text>
+<path d="M194 464h25.95a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-25.95z" fill="#00b894"/>
+<text x="231.951" y="474.5" font-size="12" fill="#191919">1.90 ms<tspan dx="7" font-weight="700">10×</tspan></text>
+<text x="20" y="507.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">run loop</text>
+<path d="M194 490h457.02a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-457.02z" fill="#3776AB"/>
+<text x="663.021" y="500.5" font-size="12" fill="#191919">29.2 ms</text>
+<path d="M194 504h28.25a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-28.25z" fill="#00b894"/>
+<text x="234.25" y="514.5" font-size="12" fill="#191919">2.04 ms<tspan dx="7" font-weight="700">14×</tspan></text>
+<text x="20" y="547.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">sprint loop</text>
+<path d="M194 530h526.00a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-526.00z" fill="#3776AB"/>
+<text x="732" y="540.5" font-size="12" fill="#191919">33.6 ms</text>
+<path d="M194 544h32.97a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-32.97z" fill="#00b894"/>
+<text x="238.975" y="554.5" font-size="12" fill="#191919">2.34 ms<tspan dx="7" font-weight="700">14×</tspan></text>
+<text x="20" y="600" font-size="14" font-weight="600" text-anchor="start" fill="#191919">Run the program</text>
+<text x="194" y="600" font-size="12" font-weight="400" text-anchor="start" fill="#666666">start it, write or check one file, exit</text>
+<text x="20" y="633.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">--example walk</text>
+<path d="M194 616h264.65a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-264.65z" fill="#3776AB"/>
+<text x="470.646" y="626.5" font-size="12" fill="#191919">283.3 ms</text>
+<path d="M194 630h12.31a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-12.31z" fill="#d14400"/>
+<text x="218.312" y="640.5" font-size="12" fill="#191919">17.2 ms<tspan dx="7" font-weight="700">16×</tspan></text>
+<text x="20" y="673.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">--example sit</text>
+<path d="M194 656h205.86a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-205.86z" fill="#3776AB"/>
+<text x="411.855" y="666.5" font-size="12" fill="#191919">221.3 ms</text>
+<path d="M194 670h3.05a3.05 3.05 0 0 1 3.05 3.05v5.90a3.05 3.05 0 0 1 -3.05 3.05h-3.05z" fill="#d14400"/>
+<text x="208.1" y="680.5" font-size="12" fill="#191919">6.43 ms<tspan dx="7" font-weight="700">34×</tspan></text>
+<text x="20" y="713.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">--route</text>
+<path d="M194 696h407.43a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-407.43z" fill="#3776AB"/>
+<text x="613.433" y="706.5" font-size="12" fill="#191919">433.8 ms</text>
+<path d="M194 710h37.66a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-37.66z" fill="#d14400"/>
+<text x="243.658" y="720.5" font-size="12" fill="#191919">43.9 ms<tspan dx="7" font-weight="700">10×</tspan></text>
+<text x="20" y="753.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">--scene</text>
+<path d="M194 736h295.26a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-295.26z" fill="#3776AB"/>
+<text x="501.258" y="746.5" font-size="12" fill="#191919">315.6 ms</text>
+<path d="M194 750h6.48a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-6.48z" fill="#d14400"/>
+<text x="212.483" y="760.5" font-size="12" fill="#191919">11.1 ms<tspan dx="7" font-weight="700">29×</tspan></text>
+<text x="20" y="793.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">--input</text>
+<path d="M194 776h526.00a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-526.00z" fill="#3776AB"/>
+<text x="732" y="786.5" font-size="12" fill="#191919">558.9 ms</text>
+<path d="M194 790h27.94a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-27.94z" fill="#d14400"/>
+<text x="233.943" y="800.5" font-size="12" fill="#191919">33.7 ms<tspan dx="7" font-weight="700">17×</tspan></text>
+<text x="20" y="833.5" font-size="13" font-weight="400" text-anchor="start" fill="#191919">--check</text>
+<path d="M194 816h515.81a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-515.81z" fill="#3776AB"/>
+<text x="721.811" y="826.5" font-size="12" fill="#191919">548.1 ms</text>
+<path d="M194 830h5.25a4.00 4.00 0 0 1 4.00 4.00v4.00a4.00 4.00 0 0 1 -4.00 4.00h-5.25z" fill="#d14400"/>
+<text x="211.251" y="840.5" font-size="12" fill="#191919">9.75 ms<tspan dx="7" font-weight="700">56×</tspan></text>
+<text x="20" y="896" font-size="12" font-weight="400" text-anchor="start" fill="#666666">Shorter is faster · each group has its own scale · × is Python time ÷ Rust time · raw medians in bench/results.json</text>
+</svg>

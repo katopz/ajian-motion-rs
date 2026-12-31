@@ -1,0 +1,457 @@
+<!doctype html>
+<!-- Written by scripts/examples.py. The motions are Ajian Motion's, Copyright (c) 2026 Ajian Motion
+     contributors, MIT licence: https://github.com/katopz/ajian-motion-rs/blob/main/LICENSE -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion examples · ajian-motion-rs</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #0d1117);
+  --panel: light-dark(#f6f7f8, #151b23);
+  --line: light-dark(#dfe2e5, #2b333d);
+  --ink: light-dark(#191919, #f0f6fc);
+  --quiet: light-dark(#5f6670, #a3afbd);
+  --accent: light-dark(#d14400, #ff894d);
+  --left: light-dark(#3776ab, #338ced);
+  --right: light-dark(#d14400, #e76624);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; height: 100dvh; display: grid; grid-template: auto 1fr / 280px 1fr;
+  background: var(--paper); color: var(--ink);
+  font: 14px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+header { grid-column: 1 / -1; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: 18px; }
+header p { margin: 2px 0 0; color: var(--quiet); }
+a { color: inherit; }
+nav { overflow-y: auto; padding: 8px 10px 20px; border-right: 1px solid var(--line); }
+nav h2 { margin: 14px 10px 4px; font-size: 12px; font-weight: 600; color: var(--quiet); }
+nav button {
+  display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 10px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+nav button span { flex: none; color: var(--quiet); font-variant-numeric: tabular-nums; }
+nav button:hover { background: var(--panel); }
+nav button[aria-current] { background: var(--panel); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+main { display: grid; grid-template-rows: 1fr auto; min-width: 0; min-height: 0; }
+#stage { position: relative; min-height: 0; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+canvas:active { cursor: grabbing; }
+#key { position: absolute; right: 16px; top: 12px; display: flex; gap: 14px; color: var(--quiet); pointer-events: none; }
+#key i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 5px; }
+#trouble { position: absolute; inset: 40% 20px auto; text-align: center; }
+footer { padding: 12px 20px 14px; border-top: 1px solid var(--line); background: var(--paper); min-width: 0; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row + .row, details { margin-top: 10px; }
+#seek { flex: 1; min-width: 60px; accent-color: var(--accent); }
+footer button, select {
+  padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: inherit; font: inherit; cursor: pointer;
+}
+#play { width: 72px; }
+#clock { flex: none; min-width: 92px; white-space: nowrap; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
+code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#command { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 10px; border-radius: 6px; background: var(--panel); }
+summary { cursor: pointer; color: var(--quiet); }
+pre { max-height: 24vh; overflow: auto; margin: 6px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--panel); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 720px) {
+  body { grid-template: auto auto 1fr / 1fr; }
+  nav { display: flex; gap: 4px; padding: 8px 12px; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); }
+  nav h2 { display: none; }
+  nav button { width: auto; flex: none; white-space: nowrap; }
+  nav button[aria-current] { box-shadow: inset 0 -3px var(--accent); }
+  .row { flex-wrap: wrap; }
+  #seek { flex: 1 0 100%; order: -1; }
+  #clock { flex: 1; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Motion examples</h1>
+  <p>Clips written by <a href="https://github.com/katopz/ajian-motion-rs">ajian-motion-rs</a> <span id="version"></span>,
+  the Rust port of <a href="https://github.com/Ajian-Motion/ajian-motion">Ajian Motion</a>. Drag to turn the view, scroll to zoom.</p>
+</header>
+<nav aria-label="Clips"></nav>
+<main>
+  <div id="stage">
+    <canvas aria-label="The selected clip, played on a plain figure"></canvas>
+    <div id="key"><span><i style="background:var(--left)"></i>left limbs</span><span><i style="background:var(--right)"></i>right limbs</span></div>
+    <p id="trouble" role="alert" hidden></p>
+  </div>
+  <footer>
+    <div class="row">
+      <button id="play">Pause</button>
+      <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Time in the clip">
+      <span id="clock"></span>
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Full speed</option>
+      </select>
+    </div>
+    <div class="row"><code id="command"></code><button id="copy">Copy</button></div>
+    <details hidden><summary></summary><pre></pre></details>
+  </footer>
+</main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const DATA = JSON.parse($('#data').textContent);
+const J = Object.fromEntries(DATA.joints.map((name, i) => [name, i]));
+const clips = DATA.groups.flatMap(g => g.clips);
+
+// ---- the figure: tapered limbs between joints [from, to, radius, radius, colour]
+const BONES = [
+  ['hips', 'spine', .108, .1, 0], ['spine', 'chest', .1, .112, 0], ['chest', 'neck', .112, .05, 0],
+  ['neck', 'head', .047, .045, 0], ['skull', 'skull', .098, .098, 0], ['skull', 'nose', .03, .014, 0],
+];
+for (const [side, colour] of [['left', 1], ['right', 2]]) {
+  const add = (a, b, r, s) => BONES.push([side + a, side + b, r, s, colour]);
+  BONES.push(['hips', side + 'UpperLeg', .1, .085, 0], ['chest', side + 'UpperArm', .085, .052, 0]);
+  add('UpperArm', 'LowerArm', .047, .037); add('LowerArm', 'Hand', .036, .025);
+  add('UpperLeg', 'LowerLeg', .08, .052); add('LowerLeg', 'Foot', .05, .034);
+  add('Foot', 'Toes', .036, .03); add('Toes', 'ToeTip', .03, .022);
+  for (const finger of ['Index', 'Middle', 'Ring', 'Little']) {
+    add('Hand', finger + 'Proximal', .017, .012);
+    add(finger + 'Proximal', finger + 'Intermediate', .0105, .009);
+    add(finger + 'Intermediate', finger + 'Distal', .009, .008);
+  }
+  add('Hand', 'ThumbMetacarpal', .016, .014); add('ThumbMetacarpal', 'ThumbProximal', .013, .011);
+  add('ThumbProximal', 'ThumbDistal', .011, .009);
+}
+const LINKS = BONES.map(([a, b, r, s, c]) => [J[a], J[b], r, s, c]);
+
+// ---- props, at upstream's sizes: boxes and cylinders [kind, centre, half size, colour]
+const PROPS = {
+  cup: () => [['c', [0, 0, 0], [.036, .054, .036], 3]],
+  stand: h => [['c', [0, h - .012, 0], [.104, .012, .104], 4], ['c', [0, h / 2 - .011, 0], [.02, h / 2 - .012, .02], 5],
+    ['c', [0, .012, 0], [.105, .012, .105], 5]],
+  seat: () => [['b', [0, -.018, 0], [.2, .018, .18], 4], ...legs(.157, .149, -.23, .22, .013)],
+  artcase: () => [['b', [0, -.197, 0], [.151, .113, .05], 3], ['b', [0, 0, 0], [.08, .014, .013], 5],
+    ...[-.073, .073].map(x => ['b', [x, -.041, 0], [.009, .046, .015], 5])],
+  table: h => [['b', [0, h - .016, 0], [.28, .016, .16], 4], ...legs(.247, .13, h / 2 - .016, h / 2 - .016, .014)],
+  tray: () => [['b', [0, 0, 0], [.132, .005, .089], 4], ...[-.128, .128].map(x => ['b', [x, .017, 0], [.004, .017, .089], 5]),
+    ...[-.085, .085].map(z => ['b', [0, .01, z], [.124, .01, .004], 5])],
+  box: w => [['b', [0, .036, 0], [.085 + w, .051, .075], 4], ['b', [0, .087, 0], [.088 + w, .009, .076], 5]],
+  'table top': s => [['b', [0, 0, 0], s.map(v => v / 2), 4]],
+  board: s => [['b', [0, 0, 0], s.map(v => v / 2), 5]],
+  cucumber: ([r, half]) => [['c', [0, 0, 0], [r, half, r], 3]],
+  knife: () => [['b', [0, 0, -.006], [.011, .011, .059], 5], ['b', [0, -.0256, .146], [.001, .0384, .082], 6]],
+};
+function legs(x, z, y, tall, thick) {
+  return [-x, x].flatMap(a => [-z, z].map(b => ['b', [a, y, b], [thick, tall, thick], 5]));
+}
+
+// ---- small vectors
+const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const cross = ([a, b, c], [x, y, z]) => [b * z - c * y, c * x - a * z, a * y - b * x];
+const unit = a => { const n = Math.hypot(...a) || 1; return a.map(v => v / n); };
+const turn = ([x, y, z, w], v) => {
+  const t = cross([x, y, z], v).map(k => 2 * k), u = cross([x, y, z], t);
+  return v.map((k, i) => k + w * t[i] + u[i]);
+};
+const times = (a, b) => { // 4x4, columns first
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return out;
+};
+
+// ---- the packed clips
+async function unpack(clip) {
+  if (clip.points) return;
+  const bytes = Uint8Array.from(atob(clip.data), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const view = new DataView(await new Response(stream).arrayBuffer());
+  const wide = DATA.joints.length * 3, points = new Float32Array(clip.frames * wide);
+  for (let c = 0, at = 0; c < wide; c++)
+    for (let f = 0, sum = 0; f < clip.frames; f++, at += 2) {
+      sum += view.getInt16(at, true);
+      points[f * wide + c] = c < 3 ? sum / DATA.milli : sum / DATA.fine + points[f * wide + c % 3];
+    }
+  clip.points = points;
+}
+function sample(rows, count, wide, phase, out) { // between the two nearest rows
+  const at = Math.min(1, Math.max(0, phase)) * (count - 1), i = Math.min(Math.max(count - 2, 0), at | 0), k = count > 1 ? at - i : 0;
+  for (let c = 0; c < wide; c++) {
+    const a = rows(i, c);
+    out[c] = k ? a + (rows(i + 1, c) - a) * k : a;
+  }
+  return out;
+}
+
+// ---- drawing
+const canvas = $('canvas'), gl = canvas.getContext('webgl2', { antialias: true });
+const HEAD = `#version 300 es
+precision highp float;
+uniform mat4 view; uniform vec3 eye, target; uniform vec4 flat_; uniform vec3 paper;`;
+const FLATTEN = `vec3 onto(vec3 p) { return flat_.a > 0. ? vec3(p.x - .35 * p.y, .003, p.z - .25 * p.y) : p; }`;
+const SHADE = HEAD + `
+in vec3 at, normal, colour; out vec4 frag;
+void main() {
+  float far = smoothstep(5., 13., distance(at.xz, target.xz));
+  if (flat_.a > 0.) { frag = vec4(mix(flat_.rgb, paper, far), 1.); return; }
+  if (dot(normal, normal) < .1) { frag = vec4(mix(colour, paper, far), 1.); return; }
+  vec3 n = normalize(normal), v = normalize(eye - at);
+  float light = .62 + .3 * max(0., dot(n, normalize(vec3(.5, 1., .4) + .5 * v))) + .1 * n.y;
+  float shine = .1 * pow(max(0., dot(n, normalize(v + vec3(.4, .9, .3)))), 24.);
+  frag = vec4(colour * light + shine, 1.);
+}`;
+const LIMB = HEAD + FLATTEN + `
+layout(location=0) in vec4 p; layout(location=1) in vec4 a; layout(location=2) in vec4 b; layout(location=3) in vec3 c;
+out vec3 at, normal, colour;
+void main() {
+  vec3 d = b.xyz - a.xyz; float len = length(d);
+  vec3 y = len > 1e-5 ? d / len : vec3(0, 1, 0);
+  vec3 x = normalize(cross(y, abs(y.y) < .9 ? vec3(0, 1, 0) : vec3(1, 0, 0))), z = cross(x, y);
+  normal = mat3(x, y, z) * p.xyz; colour = c;
+  at = onto(mix(a.xyz, b.xyz, p.w) + normal * mix(a.w, b.w, p.w));
+  gl_Position = view * vec4(at, 1.);
+}`;
+const SOLID = HEAD + FLATTEN + `
+layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 c;
+out vec3 at, normal, colour;
+void main() { at = onto(p); normal = n; colour = c; gl_Position = view * vec4(at, 1.); }`;
+
+function program(vertex) {
+  const made = gl.createProgram();
+  for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, SHADE]]) {
+    const s = gl.createShader(kind);
+    gl.shaderSource(s, source); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(made, s);
+  }
+  gl.linkProgram(made);
+  if (!gl.getProgramParameter(made, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(made));
+  const at = Object.fromEntries(['view', 'eye', 'target', 'flat_', 'paper'].map(k => [k, gl.getUniformLocation(made, k)]));
+  return { made, at };
+}
+function layout(buffer, sizes, first = 0, every = 0) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  const stride = 4 * sizes.reduce((a, b) => a + b);
+  sizes.reduce((from, size, i) => {
+    gl.enableVertexAttribArray(first + i);
+    gl.vertexAttribPointer(first + i, size, gl.FLOAT, false, stride, from);
+    gl.vertexAttribDivisor(first + i, every);
+    return from + 4 * size;
+  }, 0);
+}
+
+let limb, solid, ball, limbs, limbSet, propBuffer, propSet, groundBuffer, groundSet, theme;
+const limbData = new Float32Array(LINKS.length * 11);
+function setup() {
+  limb = program(LIMB); solid = program(SOLID);
+  // A ball split at its equator; the halves go to the two ends of a limb.
+  const rows = [];
+  for (let i = -6; i <= 6; i++) for (const end of i ? [i > 0] : [false, true]) rows.push([i * Math.PI / 12, +end]);
+  const mesh = [], point = ([lat, end], j) => {
+    const lon = j * Math.PI / 10;
+    mesh.push(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), end);
+  };
+  for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j < 20; j++)
+    for (const [r, k] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) point(rows[i + r], j + k);
+  ball = mesh.length / 4;
+  limbSet = gl.createVertexArray(); gl.bindVertexArray(limbSet);
+  const shape = gl.createBuffer();
+  layout(shape, [4]); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh), gl.STATIC_DRAW);
+  limbs = gl.createBuffer(); layout(limbs, [4, 4, 3], 1, 1);
+  [propSet, groundSet] = [0, 0].map(() => gl.createVertexArray());
+  [propBuffer, groundBuffer] = [propSet, groundSet].map(set => {
+    const buffer = gl.createBuffer();
+    gl.bindVertexArray(set); layout(buffer, [3, 3, 3]);
+    return buffer;
+  });
+  gl.enable(gl.DEPTH_TEST);
+}
+
+const FACES = [0, 1, 2].flatMap(i => [-1, 1].map(s => [i, s]));
+const QUAD = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+function addProp(out, item, phase) {
+  const wide = 7, rows = item.path, spot = sample((i, c) => rows[i][c], rows.length, wide, phase, []);
+  const q = unit(spot.slice(3));
+  for (const [kind, centre, half, colour] of PROPS[item.shape](item.size)) {
+    const put = (p, n) => {
+      const w = turn(q, p.map((v, i) => v * half[i] + centre[i])), m = turn(q, n);
+      out.push(w[0] + spot[0], w[1] + spot[1], w[2] + spot[2], ...m, ...theme.colours[colour]);
+    };
+    if (kind === 'b') for (const [i, s] of FACES) for (const [u, v] of QUAD) {
+      const p = [], n = [0, 0, 0];
+      p[i] = s; p[(i + 1) % 3] = u; p[(i + 2) % 3] = v; n[i] = s; put(p, n);
+    } else for (let j = 0; j < 28; j++) {
+      const rim = k => [Math.cos(k * Math.PI / 14), Math.sin(k * Math.PI / 14)], [a, b] = [rim(j), rim(j + 1)];
+      for (const y of [-1, 1]) for (const [x, z] of [[0, 0], a, b]) put([x, y, z], [0, y, 0]);
+      for (const [[x, z], y] of [[a, 1], [a, -1], [b, 1], [b, 1], [a, -1], [b, -1]]) put([x, y, z], [x, 0, z]);
+    }
+  }
+}
+// A line on the ground, as a thin strip.
+function addLine(out, a, b, width, height, colour) {
+  const d = unit([b[0] - a[0], 0, b[1] - a[1]]), n = [-d[2] * width / 2, d[0] * width / 2];
+  for (const [p, s] of [[a, 1], [b, 1], [b, -1], [a, 1], [b, -1], [a, -1]])
+    out.push(p[0] + s * n[0], height, p[1] + s * n[1], 0, 0, 0, ...colour);
+}
+
+// ---- state
+let clip = null, time = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0;
+let ground = { key: '', path: [], size: 0 }; // the grid around the figure, and the way it goes
+const camera = { yaw: .75, pitch: .2, away: 4.2 };
+const pose = new Float32Array(DATA.joints.length * 3);
+
+function readTheme() {
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgb = name => {
+    const span = document.createElement('i');
+    span.style.color = `var(${name})`; document.body.append(span);
+    probe.fillStyle = getComputedStyle(span).color; span.remove();
+    probe.fillRect(0, 0, 1, 1);
+    return [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v / 255);
+  };
+  const paper = rgb('--paper'), dark = paper[0] < .5;
+  theme = {
+    paper, line: rgb('--line'), path: rgb('--accent'), shadow: dark ? [.02, .03, .045] : [.85, .86, .875],
+    // body, left, right, then the props: bright, wood, dark, steel
+    colours: [dark ? [.72, .76, .8] : [.8, .82, .85], rgb('--left'), rgb('--right'), [.36, .7, .62], [.87, .68, .45], [.32, .38, .42], [.75, .78, .82]],
+  };
+}
+function pathOf(c) {
+  const wide = pose.length, out = [];
+  let from = null;
+  for (let f = 0; f < c.frames; f++) {
+    const p = [c.points[f * wide], c.points[f * wide + 2]];
+    if (!from) from = p;
+    else if (Math.hypot(p[0] - from[0], p[1] - from[1]) > .04) { addLine(out, from, p, .014, .002, theme.path); from = p; }
+  }
+  return out;
+}
+function newGround() { ground = { key: '', path: pathOf(clip), size: 0 }; }
+function layGround(x, z) {
+  if (ground.key === `${x} ${z}`) return;
+  const out = [...ground.path];
+  for (let i = -13; i <= 13; i++) for (let j = -13; j < 13; j++) { // in pieces, so the fade follows the distance
+    addLine(out, [x + i, z + j], [x + i, z + j + 1], .008, 0, theme.line);
+    addLine(out, [x + j, z + i], [x + j + 1, z + i], .008, 0, theme.line);
+  }
+  gl.bindVertexArray(groundSet); gl.bindBuffer(gl.ARRAY_BUFFER, groundBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
+  ground.key = `${x} ${z}`; ground.size = out.length / 9;
+}
+function draw() {
+  const scale = Math.min(devicePixelRatio || 1, 2), w = canvas.clientWidth * scale | 0, h = canvas.clientHeight * scale | 0;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  if (!w || !h) return;
+  gl.viewport(0, 0, w, h);
+  gl.clearColor(...theme.paper, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (!clip) return;
+  const wide = pose.length, phase = time / clip.seconds;
+  sample((i, c) => clip.points[i * wide + c], clip.frames, wide, phase, pose);
+  const target = [0, .88, 0]; // the middle of the stride, so the view does not sway with the hips
+  for (let i = -6; i <= 6; i++) {
+    const at = Math.round(Math.min(1, Math.max(0, phase + i * .07 / clip.seconds)) * (clip.frames - 1)) * wide;
+    target[0] += clip.points[at] / 13; target[2] += clip.points[at + 2] / 13;
+  }
+  const { yaw, pitch } = camera, away = camera.away * Math.max(1, .8 * h / w);
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const eye = target.map((v, i) => v + back[i] * away);
+  const x = unit(cross([0, 1, 0], back)), y = cross(back, x), f = 1 / Math.tan(.29), near = .1, far = 60;
+  const look = [x[0], y[0], back[0], 0, x[1], y[1], back[1], 0, x[2], y[2], back[2], 0, -dot(x, eye), -dot(y, eye), -dot(back, eye), 1];
+  const lens = [f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0];
+  const view = times(lens, look);
+
+  LINKS.forEach(([a, b, r, s, c], i) => limbData.set(
+    [pose[a * 3], pose[a * 3 + 1], pose[a * 3 + 2], r, pose[b * 3], pose[b * 3 + 1], pose[b * 3 + 2], s, ...theme.colours[c]], i * 11));
+  const props = [];
+  for (const item of clip.props) addProp(props, item, phase);
+  layGround(Math.round(target[0]), Math.round(target[2]));
+  gl.bindVertexArray(limbSet); gl.bindBuffer(gl.ARRAY_BUFFER, limbs); gl.bufferData(gl.ARRAY_BUFFER, limbData, gl.DYNAMIC_DRAW);
+  gl.bindVertexArray(propSet); gl.bindBuffer(gl.ARRAY_BUFFER, propBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(props), gl.DYNAMIC_DRAW);
+  const use = (p, flat) => {
+    gl.useProgram(p.made);
+    gl.uniformMatrix4fv(p.at.view, false, view); gl.uniform3fv(p.at.eye, eye); gl.uniform3fv(p.at.target, target);
+    gl.uniform3fv(p.at.paper, theme.paper); gl.uniform4f(p.at.flat_, ...theme.shadow, flat);
+  };
+  for (const flat of [1, 0]) {
+    use(limb, flat); gl.bindVertexArray(limbSet); gl.drawArraysInstanced(gl.TRIANGLES, 0, ball, LINKS.length);
+    use(solid, flat); gl.bindVertexArray(propSet); gl.drawArrays(gl.TRIANGLES, 0, props.length / 9);
+    if (!flat) { gl.bindVertexArray(groundSet); gl.drawArrays(gl.TRIANGLES, 0, ground.size); }
+  }
+}
+
+// ---- controls
+const clock = () => {
+  $('#clock').textContent = `${time.toFixed(2)} / ${clip.seconds.toFixed(2)} s`;
+  $('#seek').value = time / clip.seconds;
+};
+const setPlaying = on => { playing = on; $('#play').textContent = on ? 'Pause' : 'Play'; };
+async function choose(id) {
+  const next = clips.find(c => c.id === id) || clips[2];
+  await unpack(next);
+  clip = next; time = 0; newGround();
+  document.querySelectorAll('nav button').forEach(b => {
+    if (b.dataset.id !== clip.id) return b.removeAttribute('aria-current');
+    b.setAttribute('aria-current', 'true');
+    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  $('#command').textContent = clip.command;
+  $('details').hidden = !clip.recipe;
+  $('summary').textContent = clip.recipe ? `Contents of ${clip.command.split(' ')[2]}` : '';
+  $('pre').textContent = clip.recipe || '';
+  clock();
+}
+function tick(now) {
+  const step = Math.min(.1, (now - last) / 1000);
+  last = now;
+  if (clip) {
+    if (playing) {
+      time += step * $('#speed').value;
+      if (time > clip.seconds + .6) time = 0; // rest on the last pose, then start over
+      const shown = time; time = Math.min(time, clip.seconds); clock(); draw(); time = shown;
+    } else draw();
+  }
+  requestAnimationFrame(tick);
+}
+function start() {
+  $('#version').textContent = DATA.version;
+  for (const group of DATA.groups) {
+    const h = document.createElement('h2'); h.textContent = group.title; $('nav').append(h);
+    for (const c of group.clips) {
+      const b = document.createElement('button'), s = document.createElement('span');
+      b.dataset.id = c.id; b.textContent = c.title; s.textContent = `${c.seconds.toFixed(1)} s`; b.append(s);
+      b.onclick = () => { location.hash = c.id; };
+      $('nav').append(b);
+    }
+  }
+  if (!gl) throw Error('This page needs WebGL 2 to draw the clips.');
+  setup(); readTheme(); setPlaying(playing);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readTheme(); if (clip) newGround(); });
+  addEventListener('hashchange', () => choose(location.hash.slice(1)).catch(fail));
+  $('#play').onclick = () => { if (!playing && time >= clip.seconds) time = 0; setPlaying(!playing); };
+  $('#seek').oninput = e => { setPlaying(false); time = e.target.value * clip.seconds; clock(); };
+  $('#copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(clip.command); $('#copy').textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren($('#command')); $('#copy').textContent = 'Selected'; }
+    setTimeout(() => { $('#copy').textContent = 'Copy'; }, 1200);
+  };
+  canvas.onpointerdown = e => canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove = e => {
+    if (!e.buttons) return;
+    camera.yaw -= e.movementX * .008;
+    camera.pitch = Math.min(1.4, Math.max(.02, camera.pitch + e.movementY * .006));
+  };
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault(); camera.away = Math.min(14, Math.max(1.2, camera.away * Math.exp(e.deltaY * .0012)));
+  }, { passive: false });
+  addEventListener('keydown', e => {
+    if (e.key !== ' ' || e.target.closest('button, input, select, summary')) return;
+    e.preventDefault(); $('#play').click();
+  });
+  choose(location.hash.slice(1)).then(() => requestAnimationFrame(tick)).catch(fail);
+}
+function fail(error) { $('#trouble').hidden = false; $('#trouble').textContent = error.message; console.error(error); }
+try { start(); } catch (error) { fail(error); }
+</script>
+</body>
+</html>

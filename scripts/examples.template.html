@@ -54,10 +54,23 @@ footer button, select {
 }
 #play { width: 72px; }
 #clock { flex: none; min-width: 92px; white-space: nowrap; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
-code, pre { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 #command { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 10px; border-radius: 6px; background: var(--panel); }
 summary { cursor: pointer; color: var(--quiet); }
-pre { max-height: 24vh; overflow: auto; margin: 6px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--panel); }
+#recipes { margin-top: 10px; color: var(--quiet); }
+#recipe {
+  display: block; width: 100%; height: 11em; max-height: 24vh; margin-top: 6px; padding: 8px 10px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink);
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+#knobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 20px; margin-top: 10px; }
+#knobs label { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; color: var(--quiet); }
+#knobs output { color: var(--ink); font-variant-numeric: tabular-nums; }
+#knobs input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
+#knobs input[type=number] { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
+#note { margin: 10px 0 0; color: var(--quiet); }
+#note.bad { color: var(--right); }
+[hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 720px) {
   body { grid-template: auto auto 1fr / 1fr; }
@@ -74,8 +87,9 @@ pre { max-height: 24vh; overflow: auto; margin: 6px 0 0; padding: 8px 10px; bord
 <body>
 <header>
   <h1>Motion examples</h1>
-  <p>Clips written by <a href="https://github.com/katopz/ajian-motion-rs">ajian-motion-rs</a> <span id="version"></span>,
-  the Rust port of <a href="https://github.com/Ajian-Motion/ajian-motion">Ajian Motion</a>. Drag to turn the view, scroll to zoom.</p>
+  <p><a href="https://github.com/katopz/ajian-motion-rs">ajian-motion-rs</a> <span id="version"></span>, the Rust port of
+  <a href="https://github.com/Ajian-Motion/ajian-motion">Ajian Motion</a>, running in this page as WebAssembly.
+  Drag to turn the view, scroll to zoom.</p>
 </header>
 <nav aria-label="Clips"></nav>
 <main>
@@ -94,10 +108,15 @@ pre { max-height: 24vh; overflow: auto; margin: 6px 0 0; padding: 8px 10px; bord
       </select>
     </div>
     <div class="row"><code id="command"></code><button id="copy">Copy</button></div>
-    <details hidden><summary></summary><pre></pre></details>
+    <div id="knobs" hidden></div>
+    <div id="recipes" hidden><label for="recipe"></label><textarea id="recipe" spellcheck="false"></textarea></div>
+    <p id="note" role="status"></p>
   </footer>
 </main>
 <script id="data" type="application/json">/*DATA*/</script>
+<script id="engine" type="text/plain">/*ENGINE*/</script>
+<script>
+/*LOADER*/</script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -161,12 +180,41 @@ const times = (a, b) => { // 4x4, columns first
   return out;
 };
 
+// ---- the engine, and the clips it makes here
+async function gunzip(text) {
+  const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+const engine = gunzip($('#engine').textContent).then(openEngine);
+engine.catch(() => {}); // reported by the clip that needs it
+
+// Joint positions from a row of hips and turns: down the skeleton, then the tips.
+function stand(row, points, at) {
+  const spots = [], turns = [];
+  DATA.bones.forEach(([parent, ...offset], k) => {
+    const q = unit(row.slice(3 + 4 * k, 7 + 4 * k)), up = turns[parent];
+    spots.push(up ? turn(up, offset).map((v, i) => v + spots[parent][i]) : row.slice(0, 3));
+    if (!up) return turns.push(q);
+    const [x, y, z, w] = up, [a, b, c, d] = q;
+    turns.push([w * a + x * d + y * c - z * b, w * b + y * d + z * a - x * c, w * c + z * d + x * b - y * a, w * d - x * a - y * b - z * c]);
+  });
+  for (const [joint, ...offset] of DATA.tips) spots.push(turn(turns[joint], offset).map((v, i) => v + spots[joint][i]));
+  spots.forEach((spot, i) => points.set(spot, at + 3 * i));
+}
+// Asks the engine for the clip as its controls stand. A refusal keeps the last one.
+function make(clip, run) {
+  const start = performance.now(), { clip: text, refusal } = run(clip.ask), took = performance.now() - start;
+  if (refusal) throw Error(refusal);
+  const { poses, duration } = JSON.parse(text), wide = DATA.joints.length * 3, points = new Float32Array(poses.length * wide);
+  poses.forEach((row, f) => stand(row, points, f * wide));
+  Object.assign(clip, { points, frames: poses.length, seconds: duration, props: [] });
+  clip.note = `Rust made these ${poses.length} frames in this page, in ${took.toFixed(0)} ms.`;
+}
+
 // ---- the packed clips
 async function unpack(clip) {
   if (clip.points) return;
-  const bytes = Uint8Array.from(atob(clip.data), c => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const view = new DataView(await new Response(stream).arrayBuffer());
+  const view = new DataView(await gunzip(clip.data));
   const wide = DATA.joints.length * 3, points = new Float32Array(clip.frames * wide);
   for (let c = 0, at = 0; c < wide; c++)
     for (let f = 0, sum = 0; f < clip.frames; f++, at += 2) {
@@ -296,7 +344,7 @@ function addLine(out, a, b, width, height, colour) {
 }
 
 // ---- state
-let clip = null, time = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0;
+let clip = null, wanted = null, time = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0;
 let ground = { key: '', path: [], size: 0 }; // the grid around the figure, and the way it goes
 const camera = { yaw: .75, pitch: .2, away: 4.2 };
 const pose = new Float32Array(DATA.joints.length * 3);
@@ -386,25 +434,75 @@ const clock = () => {
   $('#seek').value = time / clip.seconds;
 };
 const setPlaying = on => { playing = on; $('#play').textContent = on ? 'Pause' : 'Play'; };
+function say(text, bad = false) { $('#note').textContent = text; $('#note').classList.toggle('bad', bad); }
+
+// ---- the controls of a live clip
+let changed = false, run = null; // `run` is the engine, once it has started
+const KNOBS = [
+  ['speed', 'Speed', v => `${v.toFixed(2)} m/s`], ['seconds', 'Length', v => `${v.toFixed(1)} s`],
+  ['turn', 'Turn', v => v ? `${Math.abs(v)}° ${v < 0 ? 'left' : 'right'}` : 'none'], ['seed', 'Seed', null],
+];
+function command(c) {
+  if (!c.ask) return c.command;
+  if (!c.ask.gait) return `ajian-motion --${c.id} ${c.id}.json --out clip.json`;
+  const plain = DATA.gaits[c.ask.gait], flags = KNOBS.filter(([k]) => c.ask[k] !== plain[k][2]).map(([k]) => ` --${k} ${c.ask[k]}`);
+  return `ajian-motion --example ${c.ask.gait}${flags.join('')} --out ${c.id}.json`;
+}
+function showControls(c) {
+  const gait = c.ask?.gait, recipe = c.recipe !== undefined;
+  $('#knobs').hidden = !gait; $('#recipes').hidden = !recipe;
+  $('#knobs').replaceChildren(...!gait ? [] : KNOBS.map(([key, title, words]) => {
+    const [low, high] = DATA.gaits[gait][key], label = document.createElement('label'), input = document.createElement('input'), out = document.createElement('output');
+    Object.assign(input, { type: words ? 'range' : 'number', min: low, max: high, step: { speed: .01, seconds: .1 }[key] || 1 });
+    input.value = c.ask[key];
+    const show = () => { out.textContent = words ? words(c.ask[key]) : ''; };
+    input.oninput = () => {
+      if (Number.isNaN(input.valueAsNumber)) return; // an empty field
+      c.ask[key] = input.valueAsNumber; show(); changed = true;
+    };
+    show(); label.append(title, out, input);
+    return label;
+  }));
+  if (!recipe) return;
+  $('#recipes label').textContent = `${c.id}.json, yours to edit:`;
+  $('#recipe').value = c.recipe;
+  $('#recipe').oninput = () => { c.recipe = $('#recipe').value; changed = true; };
+}
+function parse(text) {
+  try { return JSON.parse(text); } catch (error) { throw Error(`Not JSON yet: ${error.message}`); }
+}
+function remake() {
+  changed = false;
+  $('#command').textContent = command(clip);
+  try {
+    if (clip.recipe !== undefined) clip.ask = { [clip.id]: parse(clip.recipe) };
+    make(clip, run);
+    newGround(); say(clip.note);
+  } catch (error) { say(error.message, true); }
+}
 async function choose(id) {
   const next = clips.find(c => c.id === id) || clips[2];
-  await unpack(next);
-  clip = next; time = 0; newGround();
+  wanted = next;
+  if (next.ask && !next.points) {
+    if (!run) { say('Starting the engine…'); run = await engine; }
+    make(next, run);
+  } else if (!next.ask) await unpack(next);
+  if (wanted !== next) return; // another clip was picked meanwhile
+  clip = next; time = 0; changed = false; newGround(); $('#trouble').hidden = true;
+  showControls(clip); say(clip.note || 'Written earlier by the native program: this motion starts from a recording too large for the page.');
   document.querySelectorAll('nav button').forEach(b => {
     if (b.dataset.id !== clip.id) return b.removeAttribute('aria-current');
     b.setAttribute('aria-current', 'true');
     b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
-  $('#command').textContent = clip.command;
-  $('details').hidden = !clip.recipe;
-  $('summary').textContent = clip.recipe ? `Contents of ${clip.command.split(' ')[2]}` : '';
-  $('pre').textContent = clip.recipe || '';
+  $('#command').textContent = command(clip);
   clock();
 }
 function tick(now) {
   const step = Math.min(.1, (now - last) / 1000);
   last = now;
   if (clip) {
+    if (changed) remake();
     if (playing) {
       time += step * $('#speed').value;
       if (time > clip.seconds + .6) time = 0; // rest on the last pose, then start over
@@ -419,7 +517,7 @@ function start() {
     const h = document.createElement('h2'); h.textContent = group.title; $('nav').append(h);
     for (const c of group.clips) {
       const b = document.createElement('button'), s = document.createElement('span');
-      b.dataset.id = c.id; b.textContent = c.title; s.textContent = `${c.seconds.toFixed(1)} s`; b.append(s);
+      b.dataset.id = c.id; b.textContent = c.title; s.textContent = c.ask ? 'live' : `${c.seconds.toFixed(1)} s`; b.append(s);
       b.onclick = () => { location.hash = c.id; };
       $('nav').append(b);
     }
@@ -431,7 +529,7 @@ function start() {
   $('#play').onclick = () => { if (!playing && time >= clip.seconds) time = 0; setPlaying(!playing); };
   $('#seek').oninput = e => { setPlaying(false); time = e.target.value * clip.seconds; clock(); };
   $('#copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(clip.command); $('#copy').textContent = 'Copied'; }
+    try { await navigator.clipboard.writeText(command(clip)); $('#copy').textContent = 'Copied'; }
     catch { getSelection().selectAllChildren($('#command')); $('#copy').textContent = 'Selected'; }
     setTimeout(() => { $('#copy').textContent = 'Copy'; }, 1200);
   };
@@ -445,10 +543,10 @@ function start() {
     e.preventDefault(); camera.away = Math.min(14, Math.max(1.2, camera.away * Math.exp(e.deltaY * .0012)));
   }, { passive: false });
   addEventListener('keydown', e => {
-    if (e.key !== ' ' || e.target.closest('button, input, select, summary')) return;
+    if (e.key !== ' ' || e.target.closest('button, input, select, textarea')) return;
     e.preventDefault(); $('#play').click();
   });
-  choose(location.hash.slice(1)).then(() => requestAnimationFrame(tick)).catch(fail);
+  choose(location.hash.slice(1)).catch(fail).finally(() => requestAnimationFrame(tick));
 }
 function fail(error) { $('#trouble').hidden = false; $('#trouble').textContent = error.message; console.error(error); }
 try { start(); } catch (error) { fail(error); }

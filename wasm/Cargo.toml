@@ -1,0 +1,23 @@
+[package]
+name = "ajian-motion-wasm"
+version = "0.0.0"
+edition = "2021"
+description = "The gait, route and scene engines of ajian-motion for a web page"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ajian-motion = { path = ".." }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+# Not a member of the parent: `cargo build` there stays a native build.
+[workspace]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

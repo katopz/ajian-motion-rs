@@ -21,9 +21,10 @@ Upstream's [documentation](https://github.com/Ajian-Motion/ajian-motion/tree/mai
 applies as it stands. The viewer and the Ajian character are not part of this
 repository.
 
-**See the motions:** save [`docs/examples.html`](https://raw.githubusercontent.com/katopz/ajian-motion-rs/main/docs/examples.html)
-and open it in a browser. It plays 22 clips written by this port on a plain
-figure, with the command for each, and works offline.
+**Try it:** save [`docs/examples.html`](https://raw.githubusercontent.com/katopz/ajian-motion-rs/main/docs/examples.html)
+(8.6 MB) and open it in a browser. The engine runs inside the page as
+WebAssembly: move the sliders or edit a route or scene, and it makes the clip on
+the spot, offline. The 15 bundled motions are there too, as finished clips.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/card-dark.png">
@@ -48,31 +49,48 @@ rest. `stride::generate`, `stride::route` and `format::rebuild` return the
 original's JSON documents. Axes are upstream's: +Y up, +Z ahead, +X the actor's
 right, in metres, with parent-relative XYZW quaternions.
 
+## In a browser
+
+[`wasm/`](wasm) builds the gait, route and scene engines into one 7.7 MB file (6.1 MB
+gzipped, nearly all of it model weights) that imports nothing.
+[`engine.js`](wasm/engine.js) is all the JavaScript it needs:
+
+```js
+const engine = await openEngine(bytes);
+const { clip, refusal } = engine({ gait: "run", speed: 3.4, seconds: 4, turn: 60, seed: 244 });
+// or { route: {...} }, { scene: {...} }; clip is the JSON text motion.py would write
+```
+
+It needs WebAssembly SIMD, which every current browser has.
+
 ## How the port is checked
 
 * `cargo test` replays 270-odd pinned cases: every bundled example, scenes,
   routes, reconstructions, checks, refusals, and one case per bug ever found.
 * `scripts/sweep.py` runs random input through both engines and compares output
   bytes, printed text, warnings, exit codes and error messages, in eleven lanes.
+* `node wasm/check.mjs` compares the browser build with the native one. In 600
+  random cases every gait and route had the same bytes, and scenes the same
+  numbers, half of them with a `-0.0` for a `0.0` or the reverse.
 
-The last full run, seeds 30000 to 31000 of every lane (11,000 cases) against
+The last full run, seeds 40000 to 41000 of every lane (11,000 cases) against
 6.4.0, found no difference beyond the classes named below:
 
 | lane | input | identical | refused by both | zero signs | VRM rounding |
 |---|---|---:|---:|---:|---:|
-| gait | `--example` with speed, length, turn, seed | 872 | 128 | | |
-| route | `--route` recipes, a third damaged | 478 | 522 | | |
-| legacy | the 6.3 gait engine | 951 | 49 | | |
-| scenes | `--scene` | 874 | 92 | 34 | |
-| gestures | scenes with hand cues | 954 | 42 | 4 | |
-| hostile | damaged scenes | 120 | 874 | 6 | |
-| cues | damaged hand cues | 41 | 959 | | |
-| tracks | `--input` clips, most damaged | 245 | 755 | | |
-| check | `--check` | 853 | 146 | | |
-| args | random command lines | 35 | 965 | | |
-| vrm | `--vrm` on generated models | 371 | 235 | | 393 |
+| gait | `--example` with speed, length, turn, seed | 854 | 146 | | |
+| route | `--route` recipes, a third damaged | 474 | 526 | | |
+| legacy | the 6.3 gait engine | 955 | 45 | | |
+| scenes | `--scene` | 879 | 93 | 28 | |
+| gestures | scenes with hand cues | 943 | 57 | | |
+| hostile | damaged scenes | 105 | 892 | 3 | |
+| cues | damaged hand cues | 40 | 960 | | |
+| tracks | `--input` clips, most damaged | 227 | 773 | | |
+| check | `--check` | 852 | 147 | | |
+| args | random command lines | 39 | 961 | | |
+| vrm | `--vrm` on generated models | 369 | 231 | | 396 |
 
-One `check` and one `vrm` case are left out: they hold values beyond 1e30, where
+One `check` and four `vrm` cases are left out: they hold values beyond 1e30, where
 both engines report nonsense, but not the same nonsense.
 
 The bytes depend on the original's NumPy and SciPy builds. The reference is
@@ -135,6 +153,7 @@ cargo build --release --bins --examples
 .raw/ajian-venv/bin/python scripts/sweep.py --pin       # and --pin-vrm
 .raw/ajian-venv/bin/python scripts/bench.py --json bench/results.json
 python3 scripts/chart.py        # the figures above
+wasm/build.sh && node wasm/check.mjs 600
 python3 scripts/examples.py     # docs/examples.html
 ```
 

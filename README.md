@@ -82,6 +82,28 @@ there, and other platforms are not tested. What is known to differ:
 `scripts/bench.py` times both engines on the same clips, interleaved, and compares
 their output.
 
+Median milliseconds on an Apple M5 Ultra that was busy with other work, so read
+the ratios rather than the times. "JSON" is the original's document, "typed" is
+`motion` or `cycle` with `Detail::Body`; the `command:` rows start the program
+and write (or check) a file.
+
+| clip | upstream | port, JSON | | port, typed | |
+|---|---:|---:|---:|---:|---:|
+| walk, 4 s | 29.8 | 8.65 | 3x | 5.86 | 5x |
+| run, 4 s | 43.6 | 11.19 | 4x | 7.26 | 6x |
+| sprint, 5.4 s | 56.7 | 16.41 | 3x | 11.47 | 5x |
+| run, 4 s, turn 60° | 43.9 | 11.58 | 4x | 7.57 | 6x |
+| walk, 9 s, turn -90° | 47.8 | 14.94 | 3x | 9.47 | 5x |
+| walk loop (upstream: 1.5 s clip) | 19.6 | | | 1.90 | 10x |
+| run loop (upstream: 1.5 s clip) | 29.2 | | | 2.04 | 14x |
+| sprint loop (upstream: 1.5 s clip) | 33.6 | | | 2.34 | 14x |
+| command: --example walk | 283.3 | 17.20 | 16x | | |
+| command: --example sit | 221.3 | 6.43 | 34x | | |
+| command: --route | 433.8 | 43.93 | 10x | | |
+| command: --scene | 315.6 | 11.05 | 29x | | |
+| command: --input | 558.9 | 33.68 | 17x | | |
+| command: --check | 548.1 | 9.75 | 56x | | |
+
 ## Following upstream
 
 ```sh

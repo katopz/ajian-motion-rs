@@ -306,8 +306,15 @@ pub fn solve_legs(a: &State, feet: &[Foot; 2], r: &mut World) {
 }
 
 pub fn legs(a: &mut State) -> (World, [Foot; 2]) {
+    adjusted_legs(a, |_, _| {})
+}
+pub(super) fn adjusted_legs(
+    a: &mut State,
+    adjust: impl FnOnce(&State, &mut [Foot; 2]),
+) -> (World, [Foot; 2]) {
     let mut feet = [foot_plan(a, -1.0), foot_plan(a, 1.0)];
     let hip = straight_hip(a);
+    adjust(a, &mut feet);
     vertical(a, &feet, &hip);
     super::balance::joint_solve(a, &mut feet, &hip);
     let mut r = world(a.n());

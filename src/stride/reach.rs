@@ -3,6 +3,67 @@ use super::{action::combine_rot, vectors::*};
 use crate::linalg::{cross, dot3, mul_mat, mv, tr, Mat3, Vec3};
 use std::sync::OnceLock;
 
+struct ArmReach {
+    a: f64,
+    b: f64,
+    min: f64,
+    max: f64,
+    s: f64,
+    fade: f64,
+}
+impl ArmReach {
+    fn new(s: f64, bend: f64, fold: f64, fade: f64) -> Self {
+        let j = if s < 0. { 7 } else { 33 };
+        let (a, b) = (length(bone(j + 1)), length(bone(j + 2)));
+        let span = |angle: f64| (a * a + b * b + 2.0 * a * b * angle.cos()).sqrt();
+        let (min, max) = (span(fold), span(bend));
+        Self {
+            a,
+            b,
+            min,
+            max,
+            s,
+            fade,
+        }
+    }
+    fn aim(&self, shoulder: Vec3, wrist: Vec3, guide: Vec3) -> (Vec3, Vec3, Vec3, Vec3) {
+        let Self {
+            a,
+            b,
+            min,
+            max,
+            s,
+            fade,
+        } = *self;
+        let v = sub(wrist, shoulder);
+        let d = unit(v);
+        let plane = safeaxis(guide, d, [s, 0.342, -0.215]);
+        let reach = limit(length(v), min, max, fade);
+        let gap = (a * a - b * b + reach * reach) / (2.0 * reach);
+        let radius = (a * a - gap * gap).max(0.00023).sqrt();
+        let elbow = add(add(shoulder, scale(d, gap)), scale(plane, radius));
+        let tip = add(shoulder, scale(d, reach));
+        (
+            unit(sub(elbow, shoulder)),
+            unit(sub(tip, elbow)),
+            elbow,
+            tip,
+        )
+    }
+}
+#[cfg(feature = "skills-pickup")]
+pub(super) fn aim_joint(
+    shoulder: Vec3,
+    wrist: Vec3,
+    guide: Vec3,
+    s: f64,
+    straight: f64,
+    fold: f64,
+    fade: f64,
+) -> (Vec3, Vec3, Vec3, Vec3) {
+    ArmReach::new(s, straight, fold, fade).aim(shoulder, wrist, guide)
+}
+
 fn perpendicular(v: Vec3, d: Vec3) -> Vec3 {
     sub(v, scale(d, dot3(v, d)))
 }
@@ -139,9 +200,7 @@ pub(crate) fn contact_with_limits(
     fade: f64,
 ) {
     let j = if s < 0.0 { 7 } else { 33 };
-    let (a, b) = (length(bone(j + 1)), length(bone(j + 2)));
-    let span = |angle: f64| (a * a + b * b + 2.0 * a * b * angle.cos()).sqrt();
-    let (min, max) = (span(2.395), span(bend));
+    let arm = ArmReach::new(s, bend, 2.395, fade);
     let shift = add(
         scale(palm(s).mid, 0.584),
         scale(tr(&palm(s).frame)[2], 0.015),
@@ -155,15 +214,7 @@ pub(crate) fn contact_with_limits(
         let mut up = EX;
         let mut down = EX;
         for _ in 0..3 {
-            let v = sub(sub(point[i], mv(&hand, shift)), shoulder);
-            let d = unit(v);
-            let plane = safeaxis(guide[i], d, [s, 0.342, -0.215]);
-            let reach = limit(length(v), min, max, fade);
-            let gap = (a * a - b * b + reach * reach) / (2.0 * reach);
-            let radius = (a * a - gap * gap).max(0.00023).sqrt();
-            let elbow = add(add(shoulder, scale(d, gap)), scale(plane, radius));
-            up = unit(sub(elbow, shoulder));
-            down = unit(sub(add(shoulder, scale(d, reach)), elbow));
+            (up, down, _, _) = arm.aim(shoulder, sub(point[i], mv(&hand, shift)), guide[i]);
             hand = wrist_cap(
                 s,
                 down,

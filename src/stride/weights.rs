@@ -84,6 +84,22 @@ fn move_table(name: &str) -> Option<&'static Group> {
         }};
     }
     Some(match name {
+        #[cfg(feature = "skills-pickup")]
+        "hands" => table!("I1/hands"),
+        #[cfg(feature = "skills-pickup")]
+        "pick_reach" => table!("I1/reach"),
+        #[cfg(feature = "skills-pickup")]
+        "shelf" => table!("I1/shelf"),
+        #[cfg(feature = "skills-pickup")]
+        "pass" => table!("I2/response"),
+        #[cfg(feature = "skills-pickup")]
+        "stable" => table!("I8/stable"),
+        #[cfg(feature = "skills-pickup")]
+        "turn_support" => table!("M8/support"),
+        #[cfg(feature = "skills-pickup")]
+        "turn_upper" => table!("M8/upper"),
+        #[cfg(feature = "skills-pickup")]
+        "turn_lift" => table!("M8/lift"),
         #[cfg(feature = "skills-traversal")]
         "support" => table!("S3/support"),
         #[cfg(feature = "skills-traversal")]
@@ -247,6 +263,11 @@ fn read_npy(raw: &[u8], field: &str, into: &mut Group) {
                     .collect();
             }
             into.arrays.insert(field.into(), floats(shape, v));
+        }
+        "|b1" => {
+            assert!(!column_major || shape.len() < 2, "expected row-major mask");
+            let values = data.iter().map(|&b| f64::from(b != 0)).collect();
+            into.arrays.insert(field.into(), floats(shape, values));
         }
         "<i4" => {
             let v = data

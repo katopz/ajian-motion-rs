@@ -123,7 +123,7 @@ fn set_local(row: &mut [f64], k: usize, m: Mat3) {
     row[k..k + 4].copy_from_slice(&q.map(|x| sign * x));
 }
 
-fn derivative(y: &[Vec3], t: &[f64]) -> Vec<Vec3> {
+pub(in crate::stride) fn derivative(y: &[Vec3], t: &[f64]) -> Vec<Vec3> {
     let d = [0, 1, 2].map(|j| gradient(&y.iter().map(|v| v[j]).collect::<Col>(), t));
     (0..y.len()).map(|i| [d[0][i], d[1][i], d[2][i]]).collect()
 }

@@ -432,3 +432,16 @@ mod skill_recover;
 mod skill_rail;
 #[cfg(feature = "skills-traversal")]
 mod skill_vault;
+
+#[cfg(feature = "skills-pickup")]
+mod skill_corner;
+#[cfg(feature = "skills-pickup")]
+mod skill_gather;
+#[cfg(feature = "skills-pickup")]
+mod skill_grip;
+#[cfg(feature = "skills-pickup")]
+mod skill_object;
+#[cfg(feature = "skills-pickup")]
+mod skill_pass;
+#[cfg(feature = "skills-pickup")]
+mod skill_pick;

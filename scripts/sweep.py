@@ -12,6 +12,8 @@ refusals.
     .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
     cargo build --release --features skills-air
     .raw/ajian-venv/bin/python scripts/sweep.py air      # climb, jump and cross
+    cargo build --release --features skills-pickup
+    .raw/ajian-venv/bin/python scripts/sweep.py pickup  # pick, pass, along and gather
     cargo build --release --features skills-traversal
     .raw/ajian-venv/bin/python scripts/sweep.py traversal  # vault, flight, wallLand and absorb
     cargo build --release --features skills-steps
@@ -851,6 +853,48 @@ def pose_bytes(data):
     return prefix + marker + rows + end + rest
 
 
+PICKUP = {"pick": 4, "pass": 5, "along": 2, "gather": 16}
+
+
+def pickup_bytes(data):
+    """Keep all bytes except signs of zero in moving prop quaternion channels.
+
+    The near-orthogonal object frames are rounded before SVD. Two SVD
+    implementations can give opposite signs when the rotation rounds to zero.
+    Keep track offsets in the original byte string so re-encoding cannot hide
+    a different float spelling, object order or geometry.
+    """
+    prefix, marker, props = data.partition(b',"props":')
+    if not marker:
+        raise ValueError("missing props")
+    tracks = json.loads(props[:-1])
+    signs = []
+    chunks = [prefix, marker]
+    cursor = 0
+    for name, obj in tracks.items():
+        if (name in ("environment", "terrain") or obj.get("shape") != "assembly"
+                or "scale" not in obj or len(obj["xyz_xyzw"]) <= 2):
+            continue
+        key = json.dumps(name).encode() + b':{'
+        start = props.index(b'"xyz_xyzw":[[', props.index(key, cursor)) + len(b'"xyz_xyzw":[[')
+        end = props.index(b']]', start)
+        chunks.append(props[cursor:start])
+        rows = []
+        for row in props[start:end].split(b'],['):
+            fields = row.split(b',')
+            if len(fields) != 7:
+                raise ValueError("expected XYZ and XYZW")
+            for k in range(3, 7):
+                signs.append(fields[k] == b'-0.0')
+                if signs[-1]:
+                    fields[k] = b'0.0'
+            rows.append(b','.join(fields))
+        chunks.append(b'],['.join(rows))
+        cursor = end
+    chunks.append(props[cursor:])
+    return b''.join(chunks), signs
+
+
 def skills(family):
     """Compare the full requested family without importing the legacy worker stub."""
     if not hasattr(np, "trapz"):
@@ -859,7 +903,11 @@ def skills(family):
     import solve
 
     keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
-    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2, "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 3, "jump": 3, "cross": 3, "vault": 3, "flight": 15, "wallLand": 2, "absorb": 1}[family]
+    count = {
+        **PICKUP, "move": 29, "cover": 4, "balance": 11, "regain": 2,
+        "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 3,
+        "jump": 3, "cross": 3, "vault": 3, "flight": 15, "wallLand": 2, "absorb": 1,
+    }[family]
     if len(keys) != count:
         sys.exit(f"expected {count} {family} presets, found {len(keys)}")
     exact = matched = 0
@@ -875,12 +923,21 @@ def skills(family):
                 exact += 1
                 matched += 1
                 continue
-            if pose_bytes(actual) == pose_bytes(expected):
+            got, want = pose_bytes(actual), pose_bytes(expected)
+            if got == want:
                 matched += 1
                 print(key, "pose signed zero only")
-            else:
-                print(key, "unexpected byte difference")
-    print(f"{family} ({len(keys)} presets): {exact} raw matches, {matched} matches after pose zero normalization")
+                continue
+            if family in PICKUP:
+                got, left = pickup_bytes(got)
+                want, right = pickup_bytes(want)
+                if got == want:
+                    matched += 1
+                    flips = sum(a != b for a, b in zip(left, right, strict=True))
+                    print(key, "signed zeros only, prop quaternion differences", flips)
+                    continue
+            print(key, "unexpected byte difference")
+    print(f"{family} ({len(keys)} presets): {exact} raw matches, {matched} matches after signed zero normalization")
     return int(matched != len(keys))
 
 
@@ -888,7 +945,8 @@ def main():
     if sys.argv[1:] == ["skills"]:
         sys.exit(skills("move"))
     # Upstream installs family-specific modules under identical names.
-    families = {"traversal": ("vault", "flight", "wallLand", "absorb"),
+    families = {"pickup": tuple(PICKUP),
+                "traversal": ("vault", "flight", "wallLand", "absorb"),
                 "air": ("climb", "jump", "cross"),
                 "steps": ("stairFlow", "quickSteps", "sprintSteps"),
                 "actions": ("cover", "balance", "regain")}

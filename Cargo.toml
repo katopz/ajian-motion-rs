@@ -13,6 +13,7 @@ skills-actions = ["skills-move"]
 skills-steps = ["skills-actions"]
 skills-air = ["skills-steps"]
 skills-traversal = ["skills-air"]
+skills-pickup = ["skills-traversal"]
 
 [dependencies]
 # Key order and exact float parsing are part of the byte contract.

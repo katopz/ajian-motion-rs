@@ -131,6 +131,14 @@ fn json_is_finite(text: &str) -> bool {
 
 #[cfg(feature = "skills-move")]
 fn supported(key: &str) -> bool {
+    if cfg!(feature = "skills-pickup")
+        && matches!(
+            key.split_once('/'),
+            Some(("pick" | "pass" | "along" | "gather", _))
+        )
+    {
+        return true;
+    }
     if cfg!(feature = "skills-traversal")
         && matches!(
             key.split_once('/'),

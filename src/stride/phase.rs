@@ -227,9 +227,18 @@ pub fn timeline(p: Gait) -> Result<State, AjianError> {
     timeline_at(p, &[])
 }
 pub(super) fn timeline_at(p: Gait, cadence: &[[f64; 2]]) -> Result<State, AjianError> {
+    with_phase(p, cadence, |_| {})
+}
+pub(super) fn with_phase(
+    p: Gait,
+    cadence: &[[f64; 2]],
+    adjust: impl FnOnce(&mut State),
+) -> Result<State, AjianError> {
     let mut a = begin(p)?;
     angular(&mut a);
     phase_profile(&mut a, cadence);
+    adjust(&mut a);
+    decode(&mut a);
     if !a.p.angles.is_empty() && span(&a.heading) > 1.0e-6 {
         if !a.p.is_skill() {
             check_turn_rate(&a)?;
@@ -306,7 +315,6 @@ fn phase_profile(a: &mut State, cadence: &[[f64; 2]]) {
     let phi = integrate(&a.col(|i| a.cad[i] / 120.0), &a.t);
     let lead = if a.p.left_lead { 0.5 } else { 0.0 };
     a.phi = a.col(|i| phi[i] - phi[a.pad] + a.p.phase + lead);
-    decode(a);
 }
 
 /// Steps per minute of a steady, noiseless `p` at tempo 1: `phase_profile`

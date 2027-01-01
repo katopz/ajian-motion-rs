@@ -1,5 +1,5 @@
 //! Transitions between standing, low support and forward movement.
-mod arms;
+pub(super) mod arms;
 mod crouch;
 mod fields;
 mod rise;

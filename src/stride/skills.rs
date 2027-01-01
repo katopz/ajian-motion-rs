@@ -51,6 +51,12 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         events,
         props,
     } = match mode {
+        #[cfg(feature = "skills-pickup")]
+        "Acquire" => super::skill_pick::solve(cfg)?,
+        #[cfg(feature = "skills-pickup")]
+        "PassBy" | "SideCatch" => super::skill_pass::solve(mode, cfg)?,
+        #[cfg(feature = "skills-pickup")]
+        "ErrandPlus" => super::skill_gather::solve(cfg)?,
         #[cfg(feature = "skills-traversal")]
         "StepClear" => super::skill_landing::step_clear(cfg)?,
         #[cfg(feature = "skills-traversal")]
@@ -329,6 +335,36 @@ mod tests {
                 );
             } else {
                 assert!(generated.is_err(), "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn pickup_tracks_follow_the_body_clock_and_feature() {
+        for (key, frames, events, items) in [
+            ("pick/Mid", 224, 6, 1),
+            ("pass/Triplet", 318, 12, 3),
+            ("along/BlueSwap14", 232, 10, 2),
+            ("gather/ErrandMarket", 688, 16, 3),
+            ("gather/ErrandAcross", 297, 10, 1),
+        ] {
+            let generated = generate_move(key);
+            if !cfg!(feature = "skills-pickup") {
+                assert!(generated.is_err(), "{key}");
+                continue;
+            }
+            let clip = generated.unwrap_or_else(|e| panic!("{key}: {e}"));
+            assert_eq!(clip.motion.frames(), frames, "{key}");
+            assert_eq!(clip.extras.events.len(), events, "{key}");
+            assert_eq!(clip.extras.props.len(), items + 1, "{key}");
+            for prop in clip.extras.props {
+                if prop.name == "environment" {
+                    assert_eq!(prop.xyz_xyzw.len(), 2);
+                    assert!(prop.scale.is_none());
+                } else {
+                    assert_eq!(prop.xyz_xyzw.len(), frames);
+                    assert_eq!(prop.scale.unwrap().len(), frames);
+                }
             }
         }
     }

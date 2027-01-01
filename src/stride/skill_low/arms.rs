@@ -2,7 +2,7 @@ use super::*;
 
 /// Compare each arm against the nearby cross section of the thigh, then
 /// rotate all three arm segments together so the wrist pose stays intact.
-pub(super) fn pass_thigh(root: &[Vec3], r: &mut World, s: f64, alpha: &[f64], hz: f64) {
+pub(in crate::stride) fn pass_thigh(root: &[Vec3], r: &mut World, s: f64, alpha: &[f64], hz: f64) {
     let (j, ll) = if s < 0. { (7, 69) } else { (33, 83) };
     for _ in 0..2 {
         let mut need = vec![0_f64; r.len()];

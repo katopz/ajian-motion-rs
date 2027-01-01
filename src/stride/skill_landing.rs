@@ -40,7 +40,7 @@ pub(super) fn step_clear(cfg: &Value) -> Result<Response, AjianError> {
     Ok(clip)
 }
 
-fn markers(p: &[Vec3; 87], r: &[Mat3; 87], j: usize) -> [Vec3; 4] {
+pub(super) fn markers(p: &[Vec3; 87], r: &[Mat3; 87], j: usize) -> [Vec3; 4] {
     [
         (j, 0.001, -0.025),
         (j, 0.001, 0.041),
@@ -50,7 +50,7 @@ fn markers(p: &[Vec3; 87], r: &[Mat3; 87], j: usize) -> [Vec3; 4] {
     .map(|(k, y, z)| add(p[k], mv(&r[k], [0., y - rest(k)[1], z])))
 }
 
-fn intervals(mask: &[bool]) -> impl Iterator<Item = (usize, usize)> + '_ {
+pub(super) fn intervals(mask: &[bool]) -> impl Iterator<Item = (usize, usize)> + '_ {
     let mut i = 0;
     std::iter::from_fn(move || {
         i += mask[i..].iter().take_while(|&&v| !v).count();

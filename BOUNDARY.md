@@ -14,7 +14,9 @@ and scene geometry. The `skills-air` feature adds ladders, jumps and obstacle
 crossings. The `skills-traversal` feature adds vaults, flight, wall landings
 and momentum absorption. The `skills-pickup` feature adds standing and moving
 object interaction, including the turn, hand contact and prop tracks.
-Default builds omit the fitted tables for all six groups.
+The `skills-interaction` feature adds hinged doors and sliding drawers,
+including the loaded gate and low shelf presets.
+Default builds omit the fitted tables for all seven groups.
 The adapter has a separate Cargo workspace for the browser toolchain.
 
 ## Does not own

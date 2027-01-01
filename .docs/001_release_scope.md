@@ -13,6 +13,7 @@
 | `c1994ed` | Opt-in `skills-air` adds ladder climbing, jumps and crossings | [Air comparison](../scripts/sweep.py) |
 | `2e18ef4` | Opt-in `skills-traversal` adds vaults, flight and landing control | [Traversal comparison](../scripts/sweep.py) |
 | `4cf0fd8` | Opt-in `skills-pickup` adds standing and moving object interaction | [Pickup comparison](../scripts/sweep.py) |
+| `efab728` | Opt-in `skills-interaction` adds door, drawer and threshold presets | [Interaction comparison](../scripts/sweep.py) |
 
 With the pinned checkout in `.raw/ajian-motion`, run
 `cargo test --test clip_extras -- --include-ignored`. All 200 finished clips
@@ -25,7 +26,9 @@ built-in key. The `skills-actions` feature includes movement and adds
 17 presets with the same interface. The `skills-steps` feature includes both
 and adds seven presets with timed cues and stair geometry. The `skills-air` feature
 adds nine presets for a total of 62. The `skills-traversal` feature adds another 21 for a total of 83.
-The `skills-pickup` feature adds 27 for a total of 110. Custom settings, other families and
+The `skills-pickup` feature adds 27 for a total of 110.
+The `skills-interaction` feature adds ten for a total of 120.
+Custom settings, other families and
 `--generate` are outside this release.
 
 At `bbd381a`, a fresh Python solve matched all 29 Rust outputs numerically.
@@ -80,3 +83,16 @@ All 76 pickup-enabled library tests and seven regular integration tests
 passed. The separate upstream clip channel test passed against the pinned
 checkout. The traversal and default builds passed 71 and 42 library tests
 respectively. All three passed all-target Clippy with warnings denied.
+
+At `efab728`, four `door`, three `threshold` and three `drawer` presets
+matched live solves at six decimals. Nine differed only in pose zero signs.
+For `threshold/PressGate14` the handle quaternion also had one opposite
+zero sign in its X component at frame 86 (zero-based). The comparison
+allows signed zeros in moving prop rotations for that one new preset.
+Events, geometry, scale, positions and all nonzero values matched exactly.
+The previous 110 presets passed under their existing rules.
+
+Release tests passed for the interaction build (79 library and seven
+integration tests), the separate upstream clip check, and the pickup
+and default libraries (76 and 42 tests). All three builds passed strict
+all-target Clippy.

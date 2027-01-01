@@ -44,6 +44,12 @@ five passing pickups, two sideways catches and 16 errands. For example,
 first item stays on the table and the second moves with the hand. Each
 item has one transform and scale per body frame.
 
+Enable `skills-interaction` for 120 presets. Four `door/` presets use a lever
+or palm contact. Three `drawer/` presets move fruit into a bowl. Three
+`threshold/` presets add a loaded gate or a low shelf. For example,
+`generate_move("door/FarLever")?` returns separate tracks for the door
+and its handle, plus seven timed events.
+
 These features generate poses at runtime and need no Python installation.
 Other families, custom settings and `--generate` remain unavailable.
 
@@ -125,8 +131,10 @@ To check the 53 movement, action and stair presets, build with `--features skill
 with the oracle interpreter. For all 62 presets, build with `--features skills-air`,
 run those three comparisons and add `scripts/sweep.py air`.
 With `--features skills-traversal`, also run `scripts/sweep.py traversal`.
-With `--features skills-pickup`, add `scripts/sweep.py pickup`. For those
-27 presets the comparison also accepts signed zero in moving prop
+With `--features skills-pickup`, add `scripts/sweep.py pickup`.
+With `--features skills-interaction`, add `scripts/sweep.py interaction`.
+For the 27 pickups and `threshold/PressGate14`, the comparison also
+accepts signed zero in moving prop
 quaternions. Projecting a rounded matrix back onto a rotation can change
 that sign. Prop positions, scale, geometry and all nonzero values must
 still match byte for byte. Run `python scripts/test_sweep.py` with the

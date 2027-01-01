@@ -1,5 +1,17 @@
 # Release scope and evidence
 
+## Entry points
+
+| Target | What it runs |
+|---|---|
+| [Native library](../src/lib.rs) | Typed motion generation and clip reading. The optional controller features below select which built-in presets it can generate. |
+| [Native executable](../src/main.rs) | Calls the [CLI](../src/cli.rs) and returns its exit code. Catalog queries also work with the default features. |
+| [Browser library](../wasm/src/lib.rs) | The separate `ajian-motion-wasm` workspace exposes gait, route and scene requests through a JSON buffer. Its [manifest](../wasm/Cargo.toml) uses the native library defaults. |
+| [Timing helper](../examples/bench.rs) | Reads requests from [the benchmark driver](../scripts/bench.py) and reports nanoseconds for JSON, typed and cycle generation. |
+| [Legacy gait helper](../examples/legacy_gait.rs) | Lets the [differential sweep](../scripts/sweep.py) exercise the legacy gait function independently of the CLI. |
+
+## Verified changes
+
 | Revision | Change | Verification |
 |---|---|---|
 | `8958856` | Rust port of 6.4.0 | [Native tests](../tests/) |

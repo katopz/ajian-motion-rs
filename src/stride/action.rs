@@ -269,6 +269,8 @@ pub(super) struct Stride {
 }
 #[derive(Clone)]
 pub(super) struct StrideFoot {
+    #[cfg(feature = "skills-air")]
+    pub phase: Col,
     pub p: Col,
     pub toe: Col,
     pub yaw: Col,
@@ -298,6 +300,8 @@ pub(super) fn from_solved(
     let phase = a.phi[w.clone()].iter().map(|x| x - phase0).collect();
     let col = |x: Col| x[w.clone()].to_vec();
     let feet = feet.map(|f| StrideFoot {
+        #[cfg(feature = "skills-air")]
+        phase: col(f.phase),
         p: col(f.p),
         toe: col(f.toe),
         yaw: col(f.yaw),
@@ -342,5 +346,56 @@ pub(super) fn stride_at(
     g.phase = (phase - interp(0., t, &first.phi[first.window])).rem_euclid(1.);
     let (solved, feet) = pose::render_with_feet(phase::timeline_at(g, &intervals)?);
     let offset = scale(interp3(0., t, &solved.a.path[solved.a.window.clone()]), -1.);
+    Ok(from_solved(solved, feet, offset, 0.))
+}
+
+#[cfg(feature = "skills-air")]
+pub(super) fn near_rotation(m: Mat3) -> Mat3 {
+    let (u, _, v) = crate::linalg::svd_jacobi(&m.map(|row| row.to_vec()));
+    let mut out: Mat3 =
+        std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| u[i][k] * v[k][j]).sum()));
+    if dot3(out[0], cross(out[1], out[2])) < 0. {
+        for (row, left) in out.iter_mut().zip(u) {
+            for (x, right) in row.iter_mut().zip(&v[2]) {
+                *x -= 2. * left[2] * right;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(feature = "skills-air")]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn rung_stride(
+    t: &[f64],
+    phase: f64,
+    speed: f64,
+    hz: f64,
+    seed: u64,
+    origin: Vec3,
+    angular: &[[f64; 2]],
+    rates: &[[f64; 2]],
+    arm: f64,
+    life: f64,
+    mixed: bool,
+) -> Result<Stride, AjianError> {
+    let shift = |keys: &[[f64; 2]]| keys.iter().map(|[x, y]| [x - t[0], *y]).collect::<Vec<_>>();
+    let style = if mixed {
+        "mix"
+    } else if speed > 1.84 {
+        "run"
+    } else {
+        "walk"
+    };
+    let mut g = skill_walk::gait(
+        &json!({"seconds":t[t.len()-1]-t[0],"speed":speed,"phase":0.,"seed":seed,"arm":arm,"life":life,"version":"D_multi","hz":hz,"gait":style,"angles":shift(angular),"speeds":shift(rates)}),
+    )?;
+    let first = phase::timeline_at(g.clone(), &[])?;
+    g.phase = (phase - interp(0., t, &first.phi[first.window])).rem_euclid(1.);
+    let (solved, feet) = pose::render_with_feet(phase::timeline_at(g, &[])?);
+    let offset = sub(
+        origin,
+        interp3(0., t, &solved.a.path[solved.a.window.clone()]),
+    );
     Ok(from_solved(solved, feet, offset, 0.))
 }

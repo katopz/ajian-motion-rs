@@ -10,6 +10,8 @@ refusals.
     .raw/ajian-venv/bin/python scripts/sweep.py skills   # 29 built-in move presets
     cargo build --release --features skills-actions
     .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
+    cargo build --release --features skills-air
+    .raw/ajian-venv/bin/python scripts/sweep.py air      # climb, jump and cross
     cargo build --release --features skills-steps
     .raw/ajian-venv/bin/python scripts/sweep.py steps    # seven stair presets
     cargo build --release --bins --examples
@@ -855,7 +857,7 @@ def skills(family):
     import solve
 
     keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
-    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2, "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1}[family]
+    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2, "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 3, "jump": 3, "cross": 3}[family]
     if len(keys) != count:
         sys.exit(f"expected {count} {family} presets, found {len(keys)}")
     exact = matched = 0
@@ -883,21 +885,19 @@ def skills(family):
 def main():
     if sys.argv[1:] == ["skills"]:
         sys.exit(skills("move"))
-    if sys.argv[1:] == ["steps"]:
-        runs = [subprocess.run([sys.executable, __file__, "steps", family])
-                for family in ("stairFlow", "quickSteps", "sprintSteps")]
-        sys.exit(int(any(run.returncode for run in runs)))
-    if len(sys.argv) == 3 and sys.argv[1] == "steps" and sys.argv[2] in ("stairFlow", "quickSteps", "sprintSteps"):
-        sys.exit(skills(sys.argv[2]))
-    if sys.argv[1:] == ["actions"]:
-        # Upstream installs family-specific modules under identical names.
-        failed = False
-        for family in ("cover", "balance", "regain"):
-            run = subprocess.run([sys.executable, __file__, "actions", family])
-            failed |= run.returncode != 0
-        sys.exit(int(failed))
-    if len(sys.argv) == 3 and sys.argv[1] == "actions" and sys.argv[2] in ("cover", "balance", "regain"):
-        sys.exit(skills(sys.argv[2]))
+    # Upstream installs family-specific modules under identical names.
+    families = {"air": ("climb", "jump", "cross"),
+                "steps": ("stairFlow", "quickSteps", "sprintSteps"),
+                "actions": ("cover", "balance", "regain")}
+    if len(sys.argv) in (2, 3) and sys.argv[1] in families:
+        lane = sys.argv[1]
+        if len(sys.argv) == 2:
+            runs = [subprocess.run([sys.executable, __file__, lane, family])
+                    for family in families[lane]]
+            sys.exit(int(any(run.returncode for run in runs)))
+        if sys.argv[2] in families[lane]:
+            sys.exit(skills(sys.argv[2]))
+        sys.exit(f"unknown {lane} family: {sys.argv[2]}")
     for need in (ORACLE / "motion.py", Path(BIN), Path(LEGACY)):
         if not need.is_file():
             sys.exit(f"{need} is missing, see the docstring")

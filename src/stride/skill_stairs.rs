@@ -163,7 +163,7 @@ fn step_clearance(c: &Clock, ank: Vec3, yaw: f64, p: f64, toe: f64, buffer: f64)
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
-fn envelope(danger: &[f64], dt: f64, time: f64) -> Col {
+pub(super) fn envelope(danger: &[f64], dt: f64, time: f64) -> Col {
     let width = time / dt;
     let radius = (0.58 * width) as usize;
     let out: Col = danger.iter().map(|x| x.max(0.)).collect();

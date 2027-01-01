@@ -11,6 +11,7 @@ keywords = ["animation", "procedural", "motion", "gait", "bvh"]
 skills-move = []
 skills-actions = ["skills-move"]
 skills-steps = ["skills-actions"]
+skills-air = ["skills-steps"]
 
 [dependencies]
 # Key order and exact float parsing are part of the byte contract.

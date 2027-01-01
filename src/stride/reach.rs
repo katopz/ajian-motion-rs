@@ -105,10 +105,43 @@ pub(crate) fn contact_arm(
     deviate: f64,
     relative_hand: bool,
 ) {
+    contact_with_limits(
+        root,
+        r,
+        s,
+        point,
+        grip,
+        guide,
+        on,
+        flexion,
+        &[extension],
+        deviate,
+        relative_hand,
+        0.202,
+        0.014,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn contact_with_limits(
+    root: &[Vec3],
+    r: &mut World,
+    s: f64,
+    point: &[Vec3],
+    grip: &[Mat3],
+    guide: &[Vec3],
+    on: &[f64],
+    flexion: f64,
+    extension: &[f64],
+    deviate: f64,
+    relative_hand: bool,
+    bend: f64,
+    fade: f64,
+) {
     let j = if s < 0.0 { 7 } else { 33 };
     let (a, b) = (length(bone(j + 1)), length(bone(j + 2)));
     let span = |angle: f64| (a * a + b * b + 2.0 * a * b * angle.cos()).sqrt();
-    let (min, max) = (span(2.395), span(0.202));
+    let (min, max) = (span(2.395), span(bend));
     let shift = add(
         scale(palm(s).mid, 0.584),
         scale(tr(&palm(s).frame)[2], 0.015),
@@ -125,13 +158,20 @@ pub(crate) fn contact_arm(
             let v = sub(sub(point[i], mv(&hand, shift)), shoulder);
             let d = unit(v);
             let plane = safeaxis(guide[i], d, [s, 0.342, -0.215]);
-            let reach = limit(length(v), min, max, 0.014);
+            let reach = limit(length(v), min, max, fade);
             let gap = (a * a - b * b + reach * reach) / (2.0 * reach);
             let radius = (a * a - gap * gap).max(0.00023).sqrt();
             let elbow = add(add(shoulder, scale(d, gap)), scale(plane, radius));
             up = unit(sub(elbow, shoulder));
             down = unit(sub(add(shoulder, scale(d, reach)), elbow));
-            hand = wrist_cap(s, down, grip[i], flexion, extension, deviate);
+            hand = wrist_cap(
+                s,
+                down,
+                grip[i],
+                flexion,
+                extension[if extension.len() == 1 { 0 } else { i }],
+                deviate,
+            );
         }
         let point_at = |frame: &Mat3, k, d| mul_mat(&align(unit(mv(frame, bone(k))), d), frame);
         upper.push(point_at(&row[j], j + 1, up));

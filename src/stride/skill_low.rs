@@ -85,7 +85,7 @@ fn empty_anchor(n: usize) -> Anchor {
         custom_pole: None,
     }
 }
-fn rocker(p: f64, toe: f64) -> (f64, f64) {
+pub(super) fn rocker(p: f64, toe: f64) -> (f64, f64) {
     static GAIT: std::sync::OnceLock<Gait> = std::sync::OnceLock::new();
     super::feet::rocker(
         GAIT.get_or_init(|| Gait {

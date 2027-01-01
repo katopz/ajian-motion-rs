@@ -10,7 +10,8 @@ and scenes. The optional native `skills-move` feature generates built-in
 move presets from fitted parameters. The `skills-actions` feature extends
 that solver with cover, balance and recovery. The `skills-steps` feature adds
 straight stairs, switchbacks and corner landings with their contact cues
-and scene geometry. All three groups of tables stay out of default builds.
+and scene geometry. The `skills-air` feature adds ladders, jumps and obstacle
+crossings. Default builds omit the fitted tables for all four groups.
 The adapter has a separate Cargo workspace for the browser toolchain.
 
 ## Does not own

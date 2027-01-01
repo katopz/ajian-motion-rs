@@ -25,7 +25,12 @@ observation events and the wall geometry.
 Enable `skills-steps` to include those 46 presets and seven more across
 `stairFlow/`, `quickSteps/` and `sprintSteps/`. The four additional tables
 drive posture and turn responses. For example, `generate_move("quickSteps/RollLeft")?`
-returns the motion, timed cues and staircase geometry. These features generate
+returns the motion, timed cues and staircase geometry.
+
+Enable `skills-air` for those 53 presets and nine more across `climb/`, `jump/`
+and `cross/`. For example, `generate_move("climb/LadderWalk")?` includes
+rung timing and ladder geometry. Jump and crossing presets provide landing
+surfaces and an empty event list. These features generate
 poses at runtime and need no Python installation. Other families, custom settings and `--generate`
 remain unavailable.
 
@@ -102,9 +107,11 @@ component that rounds to zero. Every other byte must match, including settings,
 event containers and props. Build with `--features skills-actions` to also
 run `scripts/sweep.py actions`. It isolates each of the three additional
 families in a fresh Python process and applies the same comparison.
-To check all 53 presets, build with `--features skills-steps` and run
+To check the 53 movement, action and stair presets, build with `--features skills-steps` and run
 `scripts/sweep.py skills`, `scripts/sweep.py actions` and `scripts/sweep.py steps`
-with the oracle interpreter. The default sweep below uses a default build.
+with the oracle interpreter. For all 62 presets, build with `--features skills-air`,
+run those three comparisons and add `scripts/sweep.py air`.
+The default sweep below uses a default build.
 
 
 * `cargo test` replays 278 pinned cases: every bundled example, scenes,

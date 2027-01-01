@@ -18,10 +18,14 @@ mod phase;
 mod pose;
 mod running;
 mod signal;
+#[cfg(feature = "skills-air")]
+mod skill_air;
 #[cfg(feature = "skills-move")]
 mod skill_exit;
 #[cfg(feature = "skills-move")]
 mod skill_hike;
+#[cfg(feature = "skills-air")]
+mod skill_ladder;
 #[cfg(feature = "skills-move")]
 mod skill_route;
 #[cfg(feature = "skills-move")]

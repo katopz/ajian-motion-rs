@@ -132,6 +132,8 @@ fn json_is_finite(text: &str) -> bool {
 #[cfg(feature = "skills-move")]
 fn supported(key: &str) -> bool {
     key.starts_with("move/")
+        || (cfg!(feature = "skills-air")
+            && matches!(key.split_once('/'), Some(("climb" | "jump" | "cross", _))))
         || (cfg!(feature = "skills-steps")
             && matches!(
                 key.split_once('/'),

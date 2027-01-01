@@ -51,6 +51,10 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         events,
         props,
     } = match mode {
+        #[cfg(feature = "skills-air")]
+        "Ladder" => super::skill_ladder::solve(cfg)?,
+        #[cfg(feature = "skills-air")]
+        "Jump" | "Crossing" => super::skill_air::solve(mode, cfg)?,
         #[cfg(feature = "skills-steps")]
         "StairSingle" | "StairTurn" | "StairAngle" | "CompactRecovery" | "ThroughReturn" => {
             super::skill_stairs::steps::solve(mode, cfg)?
@@ -260,5 +264,32 @@ mod tests {
     #[test]
     fn move_alone_excludes_actions() {
         assert!(generate_move("cover/EyeLine").is_err());
+    }
+
+    #[test]
+    fn air_presets_require_opt_in_and_preserve_geometry() {
+        for key in [
+            "jump/Spring",
+            "jump/DownHigh",
+            "jump/ShortLeft",
+            "cross/Creek",
+            "climb/LadderWalk",
+        ] {
+            #[cfg(not(feature = "skills-air"))]
+            assert!(generate_move(key).is_err());
+            #[cfg(feature = "skills-air")]
+            {
+                let clip = generate_move(key).unwrap();
+                let decoded = Motion::from_clip(&render_move(key).unwrap()).unwrap();
+                assert_eq!(clip.motion.root, decoded.root);
+                assert_eq!(clip.motion.local, decoded.local);
+                assert_eq!(
+                    !clip.extras.events.is_empty(),
+                    key.starts_with("climb/"),
+                    "{key}"
+                );
+                assert!(!clip.extras.props.is_empty(), "{key}");
+            }
+        }
     }
 }

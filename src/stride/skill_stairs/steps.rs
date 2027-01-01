@@ -125,11 +125,11 @@ pub(super) fn turn_props(cfg: &Value, lo: f64) -> Value {
     )
 }
 
-pub(super) fn block(c: Vec3, size: Vec3, rgb: Vec3) -> Value {
+pub(in crate::stride) fn block(c: Vec3, size: Vec3, rgb: Vec3) -> Value {
     let round = |x| np_round(x, 6);
     json!({"c":c.map(round),"size":size.map(round),"rgb":rgb})
 }
-pub(super) fn environment(blocks: Vec<Value>) -> Value {
+pub(in crate::stride) fn environment(blocks: Vec<Value>) -> Value {
     let identity = [0, 0, 0, 0, 0, 0, 1];
     json!({"environment":{"shape":"assembly","parameter":1,"parts":blocks,"xyz_xyzw":[identity,identity]}})
 }
@@ -142,16 +142,33 @@ fn ledges(
     width: f64,
     last: Option<(f64, f64)>,
 ) -> Value {
-    let n = levels.len() - 1;
+    let zs: Col = (0..levels.len() - 1).map(|i| i as f64 * tread).collect();
+    environment(platforms(&zs, levels, lo, hi, width, last, None, true))
+}
+#[allow(clippy::too_many_arguments)]
+pub(in crate::stride) fn platforms(
+    zs: &[f64],
+    levels: &[f64],
+    lo: f64,
+    hi: f64,
+    width: f64,
+    last: Option<(f64, f64)>,
+    first: Option<(f64, f64)>,
+    edges: bool,
+) -> Vec<Value> {
+    let n = zs.len();
     let mut blocks = Vec::new();
     for (i, &h) in levels.iter().enumerate() {
-        let a = if i == 0 { lo } else { (i - 1) as f64 * tread };
-        let b = if i == n { hi } else { i as f64 * tread };
+        let a = if i == 0 { lo } else { zs[i - 1] };
+        let b = if i == n { hi } else { zs[i] };
         let prev = levels[i.saturating_sub(1)];
         let next = levels[(i + 1).min(n)];
         let top = h - 0.05;
         let bottom = (top - 0.09).min(prev.min(next) - 0.061);
-        let (mid, w) = last.filter(|_| i == n).unwrap_or((0., width));
+        let (mid, w) = last
+            .filter(|_| i == n)
+            .or(first.filter(|_| i == 0))
+            .unwrap_or((0., width));
         let cap = if i % 2 == 1 {
             [0.826, 0.838, 0.776]
         } else {
@@ -167,6 +184,9 @@ fn ledges(
             [w - 0.003, top - bottom, (b - a) - 0.002],
             [0.633, 0.699, 0.668],
         ));
+        if !edges {
+            continue;
+        }
         if h > prev + 0.016 || h > next + 0.016 {
             let pos = if h > prev + 0.016 {
                 a + 0.023
@@ -192,5 +212,5 @@ fn ledges(
             }
         }
     }
-    environment(blocks)
+    blocks
 }

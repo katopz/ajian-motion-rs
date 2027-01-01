@@ -12,6 +12,7 @@
 | `848890d` | Opt-in `skills-steps` adds straight stairs, switchbacks and corner landings | [Stair comparison](../scripts/sweep.py) |
 | `c1994ed` | Opt-in `skills-air` adds ladder climbing, jumps and crossings | [Air comparison](../scripts/sweep.py) |
 | `2e18ef4` | Opt-in `skills-traversal` adds vaults, flight and landing control | [Traversal comparison](../scripts/sweep.py) |
+| `4cf0fd8` | Opt-in `skills-pickup` adds standing and moving object interaction | [Pickup comparison](../scripts/sweep.py) |
 
 With the pinned checkout in `.raw/ajian-motion`, run
 `cargo test --test clip_extras -- --include-ignored`. All 200 finished clips
@@ -23,7 +24,8 @@ The 6.5.0 catalog supports `--find`, `--show` and `--describe`. With
 built-in key. The `skills-actions` feature includes movement and adds
 17 presets with the same interface. The `skills-steps` feature includes both
 and adds seven presets with timed cues and stair geometry. The `skills-air` feature
-adds nine presets for a total of 62. The `skills-traversal` feature adds another 21 for a total of 83. Custom settings, other families and
+adds nine presets for a total of 62. The `skills-traversal` feature adds another 21 for a total of 83.
+The `skills-pickup` feature adds 27 for a total of 110. Custom settings, other families and
 `--generate` are outside this release.
 
 At `bbd381a`, a fresh Python solve matched all 29 Rust outputs numerically.
@@ -65,3 +67,16 @@ event, setting and prop byte intact. The CLI gate checks the generated
 `vault-dash` example with traversal enabled and its refusal otherwise.
 Release tests and all-target Clippy with warnings denied passed for
 default, `skills-air` and `skills-traversal` builds.
+
+At `4cf0fd8`, the live pickup comparison passed four `pick`, five `pass`,
+two `along` and 16 `gather` presets. One matched the raw bytes. Nine more
+matched after pose zero normalization. The other 17 also differed in
+the sign of 1,890 zeros across moving prop quaternion channels. The
+[comparison tests](../scripts/test_sweep.py) reject nonzero changes,
+including rotations as small as 1e-15, and keep all other prop bytes exact.
+All earlier 83 presets passed with their original comparison rules.
+
+All 76 pickup-enabled library tests and seven regular integration tests
+passed. The separate upstream clip channel test passed against the pinned
+checkout. The traversal and default builds passed 71 and 42 library tests
+respectively. All three passed all-target Clippy with warnings denied.

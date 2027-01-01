@@ -12,7 +12,9 @@ that solver with cover, balance and recovery. The `skills-steps` feature adds
 straight stairs, switchbacks and corner landings with their contact cues
 and scene geometry. The `skills-air` feature adds ladders, jumps and obstacle
 crossings. The `skills-traversal` feature adds vaults, flight, wall landings
-and momentum absorption. Default builds omit the fitted tables for all five groups.
+and momentum absorption. The `skills-pickup` feature adds standing and moving
+object interaction, including the turn, hand contact and prop tracks.
+Default builds omit the fitted tables for all six groups.
 The adapter has a separate Cargo workspace for the browser toolchain.
 
 ## Does not own

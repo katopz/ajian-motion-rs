@@ -32,13 +32,20 @@ and `cross/`. For example, `generate_move("climb/LadderWalk")?` includes
 rung timing and ladder geometry. Jump and crossing presets provide landing
 surfaces and an empty event list.
 
-Enable `skills-traversal` for all 83 presets. This adds three vaults, 15
+Enable `skills-traversal` for 83 presets. This adds three vaults, 15
 flight presets, two wall landings and one drop with a braking step.
 `generate_move("vault/QuickRail")?` returns the obstacle without timing cues.
 `generate_move("absorb/PressDrop14")?` returns six cues, from takeoff to
-standing still. These features generate
-poses at runtime and need no Python installation. Other families, custom settings and `--generate`
-remain unavailable.
+standing still.
+
+Enable `skills-pickup` for 110 presets, including four standing reaches,
+five passing pickups, two sideways catches and 16 errands. For example,
+`generate_move("along/BlueSwap14")?` follows a change of target. The
+first item stays on the table and the second moves with the hand. Each
+item has one transform and scale per body frame.
+
+These features generate poses at runtime and need no Python installation.
+Other families, custom settings and `--generate` remain unavailable.
 
 Finished clips from upstream's `Motions/JSON` work with `--check` and with
 `Motion::from_clip`. To read events and props independently, pass the same
@@ -118,6 +125,13 @@ To check the 53 movement, action and stair presets, build with `--features skill
 with the oracle interpreter. For all 62 presets, build with `--features skills-air`,
 run those three comparisons and add `scripts/sweep.py air`.
 With `--features skills-traversal`, also run `scripts/sweep.py traversal`.
+With `--features skills-pickup`, add `scripts/sweep.py pickup`. For those
+27 presets the comparison also accepts signed zero in moving prop
+quaternions. Projecting a rounded matrix back onto a rotation can change
+that sign. Prop positions, scale, geometry and all nonzero values must
+still match byte for byte. Run `python scripts/test_sweep.py` with the
+oracle interpreter to check the comparison rule.
+
 The default sweep below uses a default build.
 
 

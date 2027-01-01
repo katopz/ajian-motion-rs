@@ -7,15 +7,24 @@
 | `6ea3eca`, `f1c3713` | Browser engine and corrected camera orientation | [Browser comparison](../wasm/check.mjs) and [example page](../docs/examples.html) |
 | `7e9d281` | 6.5.0 catalog queries and finished-clip input | [Reference revision](../UPSTREAM) and [13-lane comparison](../README.md#how-the-port-is-checked) |
 | `e9e0902` | Typed events, prop tracks and relief grids | [Clip channel tests](../tests/clip_extras.rs) |
+| `c1e8009` | Opt-in `skills-move` for all 29 built-in movement presets | [Live differential sweep](../scripts/sweep.py) |
 
 With the pinned checkout in `.raw/ajian-motion`, run
 `cargo test --test clip_extras -- --include-ignored`. All 200 finished clips
 decoded, with 229 prop tracks (91 scaled), 1,078 named events and 23 bare
 timestamps. This reader does not change the pose decoder or clip writer.
 
-The 6.5.0 catalog supports `--find`, `--show` and `--describe`. Examples 36–65,
-`--preset` and `--generate` still require the upstream full-body controllers.
-Use `--check` or `Motion::from_clip` for a finished upstream JSON clip.
+The 6.5.0 catalog supports `--find`, `--show` and `--describe`. With
+`skills-move`, use `--preset move/shift` or `stride::generate_move` with a
+built-in key. Custom settings, other controller families and `--generate`
+are outside this release.
+
+At `bbd381a`, a fresh Python solve matched all 29 Rust outputs numerically.
+Only `move/shift` matched raw bytes. The other 28 matched after treating
+`-0.0` and `0.0` as equivalent in pose arrays alone. The sweep compares
+every other byte unchanged. Compare against fresh solves because the saved
+`FastTriple` clip differs from the live result by one unit in the sixth decimal
+at frame 299, column 191 (zero-based).
 
 When changing the reference version, keep the [pinning procedure](../README.md#following-upstream)
 and [compatibility contract](../BOUNDARY.md) together. Benchmark results belong to

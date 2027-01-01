@@ -3,7 +3,7 @@ use super::{action::combine_rot, vectors::*};
 use crate::linalg::{cross, dot3, mul_mat, mv, tr, Mat3, Vec3};
 use std::sync::OnceLock;
 
-struct ArmReach {
+pub(super) struct ArmReach {
     a: f64,
     b: f64,
     min: f64,
@@ -12,7 +12,7 @@ struct ArmReach {
     fade: f64,
 }
 impl ArmReach {
-    fn new(s: f64, bend: f64, fold: f64, fade: f64) -> Self {
+    pub(super) fn new(s: f64, bend: f64, fold: f64, fade: f64) -> Self {
         let j = if s < 0. { 7 } else { 33 };
         let (a, b) = (length(bone(j + 1)), length(bone(j + 2)));
         let span = |angle: f64| (a * a + b * b + 2.0 * a * b * angle.cos()).sqrt();
@@ -26,7 +26,7 @@ impl ArmReach {
             fade,
         }
     }
-    fn aim(&self, shoulder: Vec3, wrist: Vec3, guide: Vec3) -> (Vec3, Vec3, Vec3, Vec3) {
+    pub(super) fn aim(&self, shoulder: Vec3, wrist: Vec3, guide: Vec3) -> (Vec3, Vec3, Vec3, Vec3) {
         let Self {
             a,
             b,
@@ -64,7 +64,7 @@ pub(super) fn aim_joint(
     ArmReach::new(s, straight, fold, fade).aim(shoulder, wrist, guide)
 }
 
-fn perpendicular(v: Vec3, d: Vec3) -> Vec3 {
+pub(super) fn perpendicular(v: Vec3, d: Vec3) -> Vec3 {
     sub(v, scale(d, dot3(v, d)))
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn safeaxis(v: Vec3, d: Vec3, side: Vec3) -> Vec3 {
     ))
 }
 
-fn basis_xz(main: Vec3, normal: Vec3) -> Mat3 {
+pub(super) fn basis_xz(main: Vec3, normal: Vec3) -> Mat3 {
     let u = unit(main);
     let v = unit(cross(normal, u));
     tr(&[u, v, unit(cross(u, v))])

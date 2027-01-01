@@ -11,11 +11,41 @@ use crate::{
 };
 use serde_json::{json, Value};
 
-const GOLD: Vec3 = [0.928, 0.667, 0.311];
-const DEEP: Vec3 = [0.056, 0.317, 0.336];
-const GLAZE: Vec3 = [0.987, 0.904, 0.766];
-const LEG: Vec3 = [0.265, 0.412, 0.397];
-const BROWN: Vec3 = [0.69, 0.444, 0.268];
+pub(super) const GOLD: Vec3 = [0.928, 0.667, 0.311];
+pub(super) const DEEP: Vec3 = [0.056, 0.317, 0.336];
+pub(super) const GLAZE: Vec3 = [0.987, 0.904, 0.766];
+pub(super) const LEG: Vec3 = [0.265, 0.412, 0.397];
+pub(super) const BROWN: Vec3 = [0.69, 0.444, 0.268];
+pub(super) const WOOD: Vec3 = [0.864, 0.69, 0.478];
+pub(super) const GREEN: Vec3 = [0.082, 0.512, 0.476];
+
+#[cfg(feature = "skills-interaction")]
+pub(super) fn cylinder(
+    c: Vec3,
+    radius: f64,
+    length: f64,
+    tone: Vec3,
+    spin: Option<Mat3>,
+    n: usize,
+) -> Value {
+    let h = 0.5 * length;
+    let mut part = turned_part(
+        c,
+        json!([[-h, 0.], [-h, radius], [h, radius], [h, 0.]]),
+        tone,
+        n,
+    );
+    if let Some(rot) = spin {
+        // A direct Euler matrix has -sin(0) at [2,0]. The reference
+        // quaternion matrix writes positive zero for axial cylinders.
+        part["rot"] = json!(rot
+            .as_flattened()
+            .iter()
+            .map(|&x| if x == 0. { 0. } else { np_round(x, 7) })
+            .collect::<Vec<_>>());
+    }
+    part
+}
 fn round(x: f64) -> f64 {
     np_round(x, 6)
 }
@@ -43,7 +73,7 @@ pub(super) fn place_parts(center: Vec3, rot: Mat3, mut parts: Vec<Value>) -> Vec
 pub(super) fn stand_table(center: Vec3, h: f64, az: f64, w: f64, d: f64) -> Vec<Value> {
     let y = h - 0.029;
     let mut parts = vec![
-        box_part([0., h - 0.013, 0.], [w, 0.026, d], [0.864, 0.69, 0.478]),
+        box_part([0., h - 0.013, 0.], [w, 0.026, d], WOOD),
         box_part([0., h - 0.032, 0.], [w - 0.007, 0.014, d - 0.007], BROWN),
         box_part([0., h - 0.041, 0.], [w - 0.033, 0.009, d - 0.033], GOLD),
     ];
@@ -78,7 +108,7 @@ pub(super) fn object_offset(kind: &str, r: f64, h: f64) -> f64 {
     }
 }
 
-fn turned_part(c: Vec3, profile: Value, tone: Vec3, facets: usize) -> Value {
+pub(super) fn turned_part(c: Vec3, profile: Value, tone: Vec3, facets: usize) -> Value {
     let rows = profile.as_array().expect("profile");
     let (mut lo, mut hi, mut radius) = (f64::INFINITY, f64::NEG_INFINITY, 0f64);
     for row in rows {
@@ -112,7 +142,7 @@ fn vessel(profile: Value, tone: Vec3) -> Vec<Value> {
 pub(super) fn stand_object(kind: &str, r: f64, h: f64) -> Vec<Value> {
     match kind {
         "cup" => {
-            let t = [0.082, 0.512, 0.476];
+            let t = GREEN;
             let b = -0.579 * h;
             let a = b + h;
             let profile = json!([

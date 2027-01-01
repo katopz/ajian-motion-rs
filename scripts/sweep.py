@@ -12,6 +12,8 @@ refusals.
     .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
     cargo build --release --features skills-air
     .raw/ajian-venv/bin/python scripts/sweep.py air      # climb, jump and cross
+    cargo build --release --features skills-interaction
+    .raw/ajian-venv/bin/python scripts/sweep.py interaction  # door, threshold and drawer
     cargo build --release --features skills-pickup
     .raw/ajian-venv/bin/python scripts/sweep.py pickup  # pick, pass, along and gather
     cargo build --release --features skills-traversal
@@ -853,6 +855,7 @@ def pose_bytes(data):
     return prefix + marker + rows + end + rest
 
 
+INTERACTION = {"door": 4, "threshold": 3, "drawer": 3}
 PICKUP = {"pick": 4, "pass": 5, "along": 2, "gather": 16}
 
 
@@ -904,7 +907,7 @@ def skills(family):
 
     keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
     count = {
-        **PICKUP, "move": 29, "cover": 4, "balance": 11, "regain": 2,
+        **INTERACTION, **PICKUP, "move": 29, "cover": 4, "balance": 11, "regain": 2,
         "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 3,
         "jump": 3, "cross": 3, "vault": 3, "flight": 15, "wallLand": 2, "absorb": 1,
     }[family]
@@ -928,7 +931,7 @@ def skills(family):
                 matched += 1
                 print(key, "pose signed zero only")
                 continue
-            if family in PICKUP:
+            if family in PICKUP or key == "threshold/PressGate14":
                 got, left = pickup_bytes(got)
                 want, right = pickup_bytes(want)
                 if got == want:
@@ -945,7 +948,8 @@ def main():
     if sys.argv[1:] == ["skills"]:
         sys.exit(skills("move"))
     # Upstream installs family-specific modules under identical names.
-    families = {"pickup": tuple(PICKUP),
+    families = {"interaction": tuple(INTERACTION),
+                "pickup": tuple(PICKUP),
                 "traversal": ("vault", "flight", "wallLand", "absorb"),
                 "air": ("climb", "jump", "cross"),
                 "steps": ("stairFlow", "quickSteps", "sprintSteps"),

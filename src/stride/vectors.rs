@@ -142,7 +142,10 @@ pub fn degrees(x: f64, y: f64, z: f64) -> Mat3 {
 
 pub fn ry(y: f64) -> Mat3 {
     let (s, c) = y.sin_cos();
-    [[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]]
+    // kin12 builds its zero column from the cosine. The sign survives
+    // yaw-only prop tracks when the hinge turns past a right angle.
+    let z = 0.0_f64.copysign(c);
+    [[c, z, s], [z, 1.0, z], [-s, z, c]]
 }
 
 /// `r @ expv(rotvec(tr(r) @ s) * a)`.

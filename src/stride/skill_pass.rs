@@ -21,6 +21,8 @@ use std::f64::consts::PI;
 
 pub(super) mod along;
 mod arm;
+#[cfg(feature = "skills-interaction")]
+pub(super) use arm::track_blend;
 mod torso;
 
 use arm::keep_bottle;

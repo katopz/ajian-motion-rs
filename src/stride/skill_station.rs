@@ -1,5 +1,7 @@
 //! Non-periodic movements anchored to a stance, including weight transfer.
 mod pivot;
+#[cfg(feature = "skills-interaction")]
+pub(super) use pivot::timings;
 mod response;
 mod side;
 

@@ -43,7 +43,17 @@ pub(super) fn shape_at(s: f64, kind: &str, radius: f64, tilt: f64) -> Shape {
         mix(row(i * knots.len() + j), row(i * knots.len() + j + 1), v)
     };
     let fruit = field("9-fruit", "35-fruit");
+    #[cfg(feature = "skills-interaction")]
+    let shaft = (kind == "shaft").then(|| {
+        let (a, t) = cell(tilt, field("9-shaft-tilt", "35-shaft-tilt"));
+        (&field("9-shaft", "35-shaft")[51 * a..], t)
+    });
     let grip = |k| match kind {
+        #[cfg(feature = "skills-interaction")]
+        "shaft" => {
+            let (row, t) = shaft.unwrap();
+            mix(row[k], row[51 + k], t)
+        }
         "fruit" => mix(fruit[i * 51 + k], fruit[(i + 1) * 51 + k], u),
         "vessel" => cup(k),
         _ => unreachable!("unsupported built-in grip"),
@@ -93,18 +103,31 @@ pub(super) fn shape_transition(
 ) {
     let w = wrist(s);
     for (i, row) in r.iter_mut().enumerate() {
-        let profile = &shape[i % shape.len()];
-        for k in 0..15 {
-            let j = w + 1 + k;
-            let p = body().par[j] as usize;
-            let local = mul_mat(&tr(&old[i][p]), &old[i][j]);
-            let close = expv(mix3(
-                profile.spread[k],
-                profile.digits[k],
-                grip[i % grip.len()],
-            ));
-            row[j] = mul_mat(&row[p], &blend(&local, &close, active[i % active.len()]));
-        }
+        transition_hand(
+            row,
+            w,
+            &old[i][w..w + 16],
+            &shape[i % shape.len()],
+            active[i % active.len()],
+            grip[i % grip.len()],
+        );
+    }
+}
+
+pub(super) fn transition_hand(
+    row: &mut [Mat3; 87],
+    w: usize,
+    old: &[Mat3],
+    profile: &Shape,
+    active: f64,
+    grip: f64,
+) {
+    for k in 0..15 {
+        let j = w + 1 + k;
+        let p = body().par[j] as usize;
+        let local = mul_mat(&tr(&old[p - w]), &old[k + 1]);
+        let close = expv(mix3(profile.spread[k], profile.digits[k], grip));
+        row[j] = mul_mat(&row[p], &blend(&local, &close, active));
     }
 }
 
@@ -119,6 +142,37 @@ pub(super) fn muscle_arm(
     hz: f64,
     soft: f64,
 ) {
+    blend_arm(
+        r,
+        s,
+        up,
+        fore,
+        hand,
+        wgt,
+        hz,
+        soft,
+        [0.391, 0.448, 0.215],
+        0.005,
+        combine_rot,
+    );
+}
+
+/// Both free reaches and loaded contacts use the same local wrist solve.
+/// The latter keep a continuous rotation branch through the contact frame.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn blend_arm(
+    r: &mut World,
+    s: f64,
+    up: &[Vec3],
+    fore: &[Vec3],
+    hand: &[Mat3],
+    wgt: &[f64],
+    hz: f64,
+    soft: f64,
+    caps: [f64; 3],
+    wrist_delay: f64,
+    turn_track: impl Fn(&[Mat3], &[Mat3], &[f64]) -> Vec<Mat3>,
+) -> Vec<Mat3> {
     let w = wrist(s);
     let j = w - 2;
     let column = |k: usize| r.iter().map(|row| row[k]).collect::<Vec<_>>();
@@ -139,9 +193,9 @@ pub(super) fn muscle_arm(
             .collect::<Vec<_>>()
     };
     let local = combine_rot(&relative(&lower, &prior), &relative(&matched, hand), wgt);
-    let local = soften(&local, hz * (soft + 0.005));
-    let high = soften(&combine_rot(&upper, &arm, wgt), hz * soft);
-    let low = soften(&combine_rot(&lower, &matched, wgt), hz * (soft + 0.002));
+    let local = soften(&local, hz * (soft + wrist_delay));
+    let high = soften(&turn_track(&upper, &arm, wgt), hz * soft);
+    let low = soften(&turn_track(&lower, &matched, wgt), hz * (soft + 0.002));
     for (i, row) in r.iter_mut().enumerate() {
         row[j] = high[i];
         row[j + 1] = low[i];
@@ -149,11 +203,12 @@ pub(super) fn muscle_arm(
             s,
             unit(mv(&low[i], bone(w))),
             mul_mat(&low[i], &local[i]),
-            0.391,
-            0.448,
-            0.215,
+            caps[0],
+            caps[1],
+            caps[2],
         );
     }
+    prior
 }
 
 pub(super) struct Hold {

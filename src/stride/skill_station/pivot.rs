@@ -83,21 +83,9 @@ pub(super) fn pivot(cfg: &Value) -> Result<Rows, AjianError> {
         _ => return refuse("lead must be inside or outside"),
     };
     let lead = usize::from(inside);
-    let model = group("pivot");
-    let grid = model.vec("grid");
-    let names = model.text("names");
-    let knots = model.vec("angle");
-    let target = deg.clamp(knots[0], knots[knots.len() - 1]);
-    let read = |key| PchipTable::new(knots, model.arr(key).row(lead)).eval(target);
-    let profile = read("profiles");
-    let stats = read("stats");
-    let fit = Channels::from_rows(
-        names,
-        &profile
-            .chunks_exact(names.len())
-            .map(<[f64]>::to_vec)
-            .collect::<Rows>(),
-    );
+    let (fit, stats, profile) = timing_profile(deg, lead);
+    let names = group("pivot").text("names");
+    let grid = group("pivot").vec("grid");
     let patterns = steps(&fit, grid, inside, deg);
     let next_hop = patterns[usize::from(!inside)][0].portion;
     let (left, right) = (stats[0] / tempo, stats[1] / tempo);
@@ -391,4 +379,27 @@ pub(super) fn pivot(cfg: &Value) -> Result<Rows, AjianError> {
     a.armrest = Some(a.col(|i| 1. - up[i]));
     a.rest_signal = Some(rest);
     Ok(finish(a, feet, Support::Pivot))
+}
+
+#[cfg(feature = "skills-interaction")]
+pub(in crate::stride) fn timings(deg: f64, lead: usize) -> (Channels, Col) {
+    let (fit, stats, _) = timing_profile(deg, lead);
+    (fit, stats)
+}
+fn timing_profile(deg: f64, lead: usize) -> (Channels, Col, Col) {
+    let model = group("pivot");
+    let names = model.text("names");
+    let knots = model.vec("angle");
+    let target = deg.clamp(knots[0], knots[knots.len() - 1]);
+    let read = |key| PchipTable::new(knots, model.arr(key).row(lead)).eval(target);
+    let profile = read("profiles");
+    let stats = read("stats");
+    let fit = Channels::from_rows(
+        names,
+        &profile
+            .chunks_exact(names.len())
+            .map(<[f64]>::to_vec)
+            .collect::<Rows>(),
+    );
+    (fit, stats, profile)
 }

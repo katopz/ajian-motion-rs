@@ -20,8 +20,14 @@ mod running;
 mod signal;
 #[cfg(feature = "skills-air")]
 mod skill_air;
+#[cfg(feature = "skills-interaction")]
+mod skill_door;
+#[cfg(feature = "skills-interaction")]
+mod skill_drawer;
 #[cfg(feature = "skills-move")]
 mod skill_exit;
+#[cfg(feature = "skills-interaction")]
+mod skill_force;
 #[cfg(feature = "skills-move")]
 mod skill_hike;
 #[cfg(feature = "skills-air")]

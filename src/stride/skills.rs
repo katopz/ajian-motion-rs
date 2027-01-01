@@ -51,6 +51,10 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         events,
         props,
     } = match mode {
+        #[cfg(feature = "skills-interaction")]
+        "SwingDoor" | "PressGate" => super::skill_door::solve(mode, cfg)?,
+        #[cfg(feature = "skills-interaction")]
+        "Drawer" | "DrawShelf" => super::skill_drawer::solve(mode, cfg)?,
         #[cfg(feature = "skills-pickup")]
         "Acquire" => super::skill_pick::solve(cfg)?,
         #[cfg(feature = "skills-pickup")]
@@ -340,30 +344,43 @@ mod tests {
     }
 
     #[test]
-    fn pickup_tracks_follow_the_body_clock_and_feature() {
-        for (key, frames, events, items) in [
+    fn prop_tracks_follow_the_body_clock_and_feature() {
+        let pickup = [
             ("pick/Mid", 224, 6, 1),
             ("pass/Triplet", 318, 12, 3),
             ("along/BlueSwap14", 232, 10, 2),
             ("gather/ErrandMarket", 688, 16, 3),
             ("gather/ErrandAcross", 297, 10, 1),
+        ];
+        let interaction = [
+            ("door/StopPalm", 231, 7, 1),
+            ("door/FarLever", 247, 7, 2),
+            ("threshold/PressGate14", 231, 7, 2),
+            ("threshold/DrawSupport14", 399, 7, 2),
+            ("drawer/Half", 366, 7, 2),
+        ];
+        for (cases, enabled) in [
+            (pickup, cfg!(feature = "skills-pickup")),
+            (interaction, cfg!(feature = "skills-interaction")),
         ] {
-            let generated = generate_move(key);
-            if !cfg!(feature = "skills-pickup") {
-                assert!(generated.is_err(), "{key}");
-                continue;
-            }
-            let clip = generated.unwrap_or_else(|e| panic!("{key}: {e}"));
-            assert_eq!(clip.motion.frames(), frames, "{key}");
-            assert_eq!(clip.extras.events.len(), events, "{key}");
-            assert_eq!(clip.extras.props.len(), items + 1, "{key}");
-            for prop in clip.extras.props {
-                if prop.name == "environment" {
-                    assert_eq!(prop.xyz_xyzw.len(), 2);
-                    assert!(prop.scale.is_none());
-                } else {
-                    assert_eq!(prop.xyz_xyzw.len(), frames);
-                    assert_eq!(prop.scale.unwrap().len(), frames);
+            for (key, frames, events, items) in cases {
+                let generated = generate_move(key);
+                if !enabled {
+                    assert!(generated.is_err(), "{key}");
+                    continue;
+                }
+                let clip = generated.unwrap_or_else(|e| panic!("{key}: {e}"));
+                assert_eq!(clip.motion.frames(), frames, "{key}");
+                assert_eq!(clip.extras.events.len(), events, "{key}");
+                assert_eq!(clip.extras.props.len(), items + 1, "{key}");
+                for prop in clip.extras.props {
+                    if prop.name == "environment" {
+                        assert_eq!(prop.xyz_xyzw.len(), 2);
+                        assert!(prop.scale.is_none());
+                    } else {
+                        assert_eq!(prop.xyz_xyzw.len(), frames);
+                        assert_eq!(prop.scale.unwrap().len(), frames);
+                    }
                 }
             }
         }

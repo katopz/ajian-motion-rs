@@ -10,6 +10,7 @@
 | `c1e8009` | Opt-in `skills-move` for all 29 built-in movement presets | [Live differential sweep](../scripts/sweep.py) |
 | `5bcb597` | Opt-in `skills-actions` adds cover, balance and directed recovery | [Action comparison](../scripts/sweep.py) |
 | `848890d` | Opt-in `skills-steps` adds straight stairs, switchbacks and corner landings | [Stair comparison](../scripts/sweep.py) |
+| `c1994ed` | Opt-in `skills-air` adds ladder climbing, jumps and crossings | [Air comparison](../scripts/sweep.py) |
 
 With the pinned checkout in `.raw/ajian-motion`, run
 `cargo test --test clip_extras -- --include-ignored`. All 200 finished clips
@@ -20,7 +21,8 @@ The 6.5.0 catalog supports `--find`, `--show` and `--describe`. With
 `skills-move`, use `--preset move/shift` or `stride::generate_move` with a
 built-in key. The `skills-actions` feature includes movement and adds
 17 presets with the same interface. The `skills-steps` feature includes both
-and adds seven presets with timed cues and stair geometry. Custom settings, other families and
+and adds seven presets with timed cues and stair geometry. The `skills-air` feature
+adds nine presets for a total of 62. Custom settings, other families and
 `--generate` are outside this release.
 
 At `bbd381a`, a fresh Python solve matched all 29 Rust outputs numerically.
@@ -42,6 +44,13 @@ normalization. All seven needed that normalization. Settings, event times and
 prop geometry matched byte for byte. All 46 earlier presets passed again.
 The release library tests passed with `skills-steps` (65) and `skills-actions`
 alone (61). Clippy passed for all targets with `skills-steps` and warnings denied.
+
+At `c1994ed`, three climbs, three jumps and three crossings matched upstream
+`bbd381a` after pose-only signed-zero normalization. All nine required that
+normalization. Ladder event times and all scene geometry matched byte for
+byte. All earlier 53 presets passed again. Both `skills-air` and `skills-steps`
+passed 66 release library tests each. All-target Clippy passed with
+`skills-air` and warnings denied.
 
 When changing the reference version, keep the [pinning procedure](../README.md#following-upstream)
 and [compatibility contract](../BOUNDARY.md) together. Benchmark results belong to

@@ -20,8 +20,13 @@ supported. The feature embeds nine additional parameter files.
 Enable `skills-actions` for the same 29 movements plus 17 more presets
 across `cover/`, `balance/` and `regain/`. This adds ten parameter files.
 For example, `generate_move("cover/EyeLine")?` returns the movement, the
-observation events and the wall geometry. Neither feature embeds completed
-clips or needs Python. Other families, custom settings and `--generate`
+observation events and the wall geometry.
+
+Enable `skills-steps` to include those 46 presets and seven more across
+`stairFlow/`, `quickSteps/` and `sprintSteps/`. The four additional tables
+drive posture and turn responses. For example, `generate_move("quickSteps/RollLeft")?`
+returns the motion, timed cues and staircase geometry. These features generate
+poses at runtime and need no Python installation. Other families, custom settings and `--generate`
 remain unavailable.
 
 Finished clips from upstream's `Motions/JSON` work with `--check` and with
@@ -97,7 +102,9 @@ component that rounds to zero. Every other byte must match, including settings,
 event containers and props. Build with `--features skills-actions` to also
 run `scripts/sweep.py actions`. It isolates each of the three additional
 families in a fresh Python process and applies the same comparison.
-The default sweep below uses a default build.
+To check all 53 presets, build with `--features skills-steps` and run
+`scripts/sweep.py skills`, `scripts/sweep.py actions` and `scripts/sweep.py steps`
+with the oracle interpreter. The default sweep below uses a default build.
 
 
 * `cargo test` replays 278 pinned cases: every bundled example, scenes,

@@ -1,4 +1,25 @@
 //! Blend the continuous approach with measured step responses.
+#[cfg(feature = "skills-steps")]
+mod corner;
+#[cfg(feature = "skills-steps")]
+mod energy;
+#[cfg(feature = "skills-steps")]
+mod landing;
+#[cfg(feature = "skills-steps")]
+mod posture;
+#[cfg(feature = "skills-steps")]
+mod regulate;
+#[cfg(feature = "skills-steps")]
+pub(super) mod steps;
+#[cfg(feature = "skills-steps")]
+mod turn;
+#[cfg(feature = "skills-steps")]
+struct Branch {
+    rows: Vec<Vec<f64>>,
+    at: f64,
+    t: Vec<f64>,
+    clock: Clock,
+}
 mod clock;
 mod foot;
 mod legs;
@@ -18,24 +39,21 @@ use serde_json::Value;
 
 pub(super) fn stairs(cfg: &Value) -> Result<Vec<Vec<f64>>, AjianError> {
     let mut c = clock::clock(cfg)?;
-    let mut v = model::decode(&c);
+    let (v, preload) = prepare(&mut c, cfg);
+    let feet = [-1., 1.].map(|s| foot::stair_foot(&c, &v, s));
+    legs::render(c, feet, preload)
+}
+fn prepare(c: &mut Clock, cfg: &Value) -> (Channels, Col) {
+    let mut v = model::decode(c);
     let gain = if field(cfg, "response", 1.) == 0. {
         0.
     } else {
         field(cfg, "emphasis", 1.)
     };
-    let (tau, height) = model::amplify(&c, &mut v, field(cfg, "assertive", 0.71), gain);
-    let mut preload = apply(&mut c, &v);
-    legs::descending(
-        &mut c,
-        &v,
-        &mut preload,
-        tau,
-        &height,
-        field(cfg, "unload", 1.),
-    );
-    let feet = [-1., 1.].map(|s| foot::stair_foot(&c, &v, s));
-    legs::render(c, feet, preload)
+    let (tau, height) = model::amplify(c, &mut v, field(cfg, "assertive", 0.71), gain);
+    let mut preload = apply(c, &v);
+    legs::descending(c, &v, &mut preload, tau, &height, field(cfg, "unload", 1.));
+    (v, preload)
 }
 
 fn apply(c: &mut Clock, v: &Channels) -> Col {

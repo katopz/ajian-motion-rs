@@ -8,8 +8,9 @@ The native library and CLI generate, read, check and export motion clips.
 The browser adapter in `wasm/` calls the same Rust library for gaits, routes
 and scenes. The optional native `skills-move` feature generates built-in
 move presets from fitted parameters. The `skills-actions` feature extends
-that solver with cover, balance and recovery. Both groups of tables stay
-out of default builds.
+that solver with cover, balance and recovery. The `skills-steps` feature adds
+straight stairs, switchbacks and corner landings with their contact cues
+and scene geometry. All three groups of tables stay out of default builds.
 The adapter has a separate Cargo workspace for the browser toolchain.
 
 ## Does not own

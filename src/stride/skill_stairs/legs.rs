@@ -133,9 +133,17 @@ fn guard_shin(a: &State, r: &World, j: usize, s: f64, w: &mut pose::Swing) {
 
 pub(super) fn render(
     mut c: Clock,
-    mut swings: [skill_route::Swing; 2],
+    swings: [skill_route::Swing; 2],
     preload: Col,
 ) -> Result<Vec<Vec<f64>>, AjianError> {
+    let (r, _) = lower(&mut c, swings, preload);
+    finish(&mut c, r, |_, _| Ok(()))
+}
+fn lower(
+    c: &mut Clock,
+    mut swings: [skill_route::Swing; 2],
+    preload: Col,
+) -> (World, [super::super::state::Foot; 2]) {
     let hip = feet::straight_hip(&c.a);
     skill_route::separate(&c.a, &mut swings);
     let mut feet = swings.map(|s| s.foot);
@@ -159,23 +167,63 @@ pub(super) fn render(
             ank[1] += y;
         }
         let margin = c.a.col(|i| {
-            step_clearance(&c, f.ank[i], f.yaw[i], f.p[i], f.toe[i], 0.) - f.ank[i][1] + 0.00057
+            step_clearance(c, f.ank[i], f.yaw[i], f.p[i], f.toe[i], 0.) - f.ank[i][1] + 0.00057
         });
         let adjust = envelope(&margin, c.a.dt, 0.061);
         for (ank, y) in f.ank.iter_mut().zip(adjust) {
             ank[1] += y;
         }
     }
-    let mut a = c.a;
-    skill_hike::settle_reach(&mut a, &feet, &hip);
+    let a = &mut c.a;
+    skill_hike::settle_reach(a, &feet, &hip);
     let mut r = world(a.n());
     for (row, pelvis) in r.iter_mut().zip(hip) {
         row[1] = pelvis;
     }
-    feet::solve_legs(&a, &feet, &mut r);
-    pose::torso(&mut a, &mut r);
-    pose::place_arms(&mut a, &mut r, guard_shin);
-    let rows = pose::Solved { a, r }.rows();
+    feet::solve_legs(a, &feet, &mut r);
+    (r, feet)
+}
+#[cfg(feature = "skills-steps")]
+pub(super) fn step_rows(
+    c: &mut Clock,
+    mut swings: [skill_route::Swing; 2],
+    mut preload: Col,
+    cfg: &serde_json::Value,
+    mode: &str,
+) -> Result<Vec<Vec<f64>>, AjianError> {
+    let fast = !matches!(mode, "StairAngle" | "StairSingle");
+    if matches!(mode, "StairAngle" | "StairTurn") {
+        super::corner::drift(c, &mut swings, cfg);
+    }
+    if fast && c.sign < 0. {
+        super::landing::light(c, &mut swings, &mut preload, cfg);
+    }
+    let (mut r, mut feet) = lower(c, swings, preload);
+    if mode == "StairAngle" {
+        super::corner::refine(c, &mut feet, &mut r, cfg);
+    }
+    if fast && c.sign < 0. {
+        super::landing::accept(c, &mut feet, &mut r, cfg, mode);
+    }
+    finish(c, r, |c, r| {
+        if mode != "StairAngle" {
+            super::posture::adjust(c, r, cfg, if fast { 0.838 } else { 1. })?;
+        }
+        if fast {
+            super::energy::linked(c, r, cfg);
+        }
+        Ok(())
+    })
+}
+fn finish(
+    c: &mut Clock,
+    mut r: World,
+    adjust: impl FnOnce(&Clock, &mut World) -> Result<(), AjianError>,
+) -> Result<Vec<Vec<f64>>, AjianError> {
+    pose::torso(&mut c.a, &mut r);
+    pose::place_arms(&mut c.a, &mut r, guard_shin);
+    adjust(c, &mut r)?;
+    let rows = pose::Solved::pack_rows(&c.a, &r);
     if rows.iter().flatten().any(|x| !x.is_finite()) {
         return Err(AjianError::Arithmetic("Invalid stair output"));
     }

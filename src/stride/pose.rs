@@ -412,12 +412,14 @@ pub struct Solved {
 impl Solved {
     /// `from_world(root, r)[window]`: root position and 51 local quaternions.
     pub fn rows(&self) -> Vec<Vec<f64>> {
-        let q = rig::pack(body(), &self.r);
-        self.a
-            .window
+        Self::pack_rows(&self.a, &self.r)
+    }
+    pub(super) fn pack_rows(a: &State, r: &World) -> Vec<Vec<f64>> {
+        let q = rig::pack(body(), r);
+        a.window
             .clone()
             .map(|i| {
-                self.a.root[i]
+                a.root[i]
                     .iter()
                     .chain(q[i].iter().flatten())
                     .copied()

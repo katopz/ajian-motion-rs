@@ -100,6 +100,14 @@ fn move_table(name: &str) -> Option<&'static Group> {
         "strength" => table!("M6/strength"),
         "wave" => table!("M6/wave"),
         "step-life" => table!("M7/step-life"),
+        #[cfg(feature = "skills-steps")]
+        "stair_carry" => table!("StairCarry/response"),
+        #[cfg(feature = "skills-steps")]
+        "step_reverse" => table!("M7/step-reverse"),
+        #[cfg(feature = "skills-steps")]
+        "run_carriage" => table!("M7/run-carriage"),
+        #[cfg(feature = "skills-steps")]
+        "free_posture" => table!("M7/free-posture"),
         "steps" => table!("M7/steps"),
         "pivot" => table!("M3/pivot"),
         "pivot-upper" => table!("M3/pivot-upper"),
@@ -208,9 +216,16 @@ fn read_npy(raw: &[u8], field: &str, into: &mut Group) {
             .collect::<Vec<_>>()
     };
     match descr {
-        "<f8" => {
-            let words = data.as_chunks::<8>().0.iter();
-            let mut v: Vec<_> = words.map(|c| f64::from_le_bytes(*c)).collect();
+        "<f8" | "<f4" => {
+            let mut v = if descr == "<f4" {
+                f32s()
+            } else {
+                data.as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|c| f64::from_le_bytes(*c))
+                    .collect()
+            };
             if column_major {
                 let &[rows, cols] = shape.as_slice() else {
                     panic!("expected a two-dimensional basis")
@@ -229,9 +244,6 @@ fn read_npy(raw: &[u8], field: &str, into: &mut Group) {
                 .map(|c| f64::from(i32::from_le_bytes(*c)))
                 .collect();
             into.arrays.insert(field.into(), floats(shape, v));
-        }
-        "<f4" => {
-            into.arrays.insert(field.into(), floats(shape, f32s()));
         }
         "<c8" => {
             let mut shape = shape;
@@ -268,4 +280,15 @@ mod tests {
         assert_eq!(group("arms").vec("digits")[..2], [0.095, 0.185]);
         assert_eq!(group("predict").arr("detail.4.weight").shape, [750, 192]);
     }
+}
+
+#[cfg(all(test, feature = "skills-steps"))]
+#[test]
+fn stair_carry_reads_column_major_float32_by_row() {
+    let a = group("stair_carry").arr("excursion");
+    assert_eq!(a.shape, [15, 13]);
+    assert_eq!(
+        &a.row(0)[..3],
+        &[0.2537790536880493, 0.12956063449382782, 0.12886299192905426]
+    );
 }

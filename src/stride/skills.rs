@@ -51,6 +51,10 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         events,
         props,
     } = match mode {
+        #[cfg(feature = "skills-steps")]
+        "StairSingle" | "StairTurn" | "StairAngle" | "CompactRecovery" | "ThroughReturn" => {
+            super::skill_stairs::steps::solve(mode, cfg)?
+        }
         #[cfg(feature = "skills-actions")]
         "Misstep" => super::skill_misstep::solve(cfg)?,
         #[cfg(feature = "skills-actions")]
@@ -219,6 +223,36 @@ mod tests {
             assert_eq!(!clip.extras.events.is_empty(), has_events);
             assert_eq!(clip.motion.local.len(), clip.motion.root.len());
             assert!(clip.motion.duration > 0.);
+        }
+    }
+
+    #[cfg(feature = "skills-steps")]
+    #[test]
+    fn stair_presets_preserve_scene_and_cues() {
+        for key in [
+            "stairFlow/ArmCalmFree",
+            "stairFlow/RampRightFree",
+            "stairFlow/LastOddFree",
+            "quickSteps/RollLeft",
+            "sprintSteps/FlowLight",
+        ] {
+            let clip = generate_move(key).unwrap();
+            let decoded = Motion::from_clip(&render_move(key).unwrap()).unwrap();
+            assert_eq!(clip.motion.root, decoded.root);
+            assert_eq!(clip.motion.local, decoded.local);
+            assert!(!clip.extras.events.is_empty(), "{key}");
+            assert!(!clip.extras.props.is_empty(), "{key}");
+        }
+    }
+    #[cfg(not(feature = "skills-steps"))]
+    #[test]
+    fn steps_require_opt_in() {
+        for key in [
+            "stairFlow/ArmCalmFree",
+            "quickSteps/RollLeft",
+            "sprintSteps/FlowLight",
+        ] {
+            assert!(generate_move(key).is_err());
         }
     }
 

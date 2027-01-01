@@ -10,6 +10,8 @@ refusals.
     .raw/ajian-venv/bin/python scripts/sweep.py skills   # 29 built-in move presets
     cargo build --release --features skills-actions
     .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
+    cargo build --release --features skills-steps
+    .raw/ajian-venv/bin/python scripts/sweep.py steps    # seven stair presets
     cargo build --release --bins --examples
     .raw/ajian-venv/bin/python scripts/sweep.py 0 2000              # every lane
     .raw/ajian-venv/bin/python scripts/sweep.py scenes,check 0 500  # seeds of these lanes
@@ -853,7 +855,7 @@ def skills(family):
     import solve
 
     keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
-    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2}[family]
+    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2, "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1}[family]
     if len(keys) != count:
         sys.exit(f"expected {count} {family} presets, found {len(keys)}")
     exact = matched = 0
@@ -881,6 +883,12 @@ def skills(family):
 def main():
     if sys.argv[1:] == ["skills"]:
         sys.exit(skills("move"))
+    if sys.argv[1:] == ["steps"]:
+        runs = [subprocess.run([sys.executable, __file__, "steps", family])
+                for family in ("stairFlow", "quickSteps", "sprintSteps")]
+        sys.exit(int(any(run.returncode for run in runs)))
+    if len(sys.argv) == 3 and sys.argv[1] == "steps" and sys.argv[2] in ("stairFlow", "quickSteps", "sprintSteps"):
+        sys.exit(skills(sys.argv[2]))
     if sys.argv[1:] == ["actions"]:
         # Upstream installs family-specific modules under identical names.
         failed = False

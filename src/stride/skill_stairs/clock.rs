@@ -17,7 +17,25 @@ use crate::{
 };
 use serde_json::{json, Value};
 
+#[cfg(feature = "skills-steps")]
+mod schedule;
+
 pub(super) struct Clock {
+    #[cfg(feature = "skills-steps")]
+    pub(super) times: Col,
+    #[cfg(feature = "skills-steps")]
+    pub(super) widths: Col,
+    #[cfg(feature = "skills-steps")]
+    pub(super) center: Vec<Vec3>,
+    #[cfg(feature = "skills-steps")]
+    pub(super) y: Col,
+    #[cfg(feature = "skills-steps")]
+    pub(super) head: Col,
+    #[cfg(feature = "skills-steps")]
+    pub(super) top: usize,
+    #[cfg(feature = "skills-steps")]
+    pub(super) landing: usize,
+
     pub(super) a: State,
     pub(super) k: Col,
     pub(super) n: usize,
@@ -139,8 +157,44 @@ impl Flight {
     }
 }
 
+struct Schedule {
+    k: Col,
+    n: usize,
+    foot: Col,
+    anchor: Vec<Vec3>,
+    roll: Col,
+    at_time: Col,
+    direction: Col,
+    ds: Col,
+    rs: Col,
+    run: f64,
+    phase: Vec<Col>,
+    amount: Col,
+    y: Col,
+    center: Vec<Vec3>,
+    h: Col,
+    times: Col,
+    #[cfg(feature = "skills-steps")]
+    widths: Col,
+    #[cfg(feature = "skills-steps")]
+    landing: usize,
+}
+
 pub(super) fn clock(cfg: &Value) -> Result<Clock, AjianError> {
     let f = Flight::parse(cfg)?;
+    let g = base(&f)?;
+    decode(f, g, false)
+}
+
+#[cfg(feature = "skills-steps")]
+pub(super) fn flight(path: &Value, cfg: &Value, corner: bool) -> Result<Clock, AjianError> {
+    let f = Flight::parse(path)?;
+    let mut g = base(&f)?;
+    g.adjust(&f, cfg, corner)?;
+    decode(f, g, !corner)
+}
+
+fn base(f: &Flight) -> Result<Schedule, AjianError> {
     let mut rng = Generator::from_seed(
         f.gait
             .seed
@@ -267,7 +321,7 @@ pub(super) fn clock(cfg: &Value) -> Result<Clock, AjianError> {
     for t in &mut times {
         *t -= t0;
     }
-    let seconds = times[first + n + f.after];
+
     let mut at_time = Vec::with_capacity(size);
     let mut phase = Vec::with_capacity(size);
     let mut roll = Vec::with_capacity(size);
@@ -291,6 +345,54 @@ pub(super) fn clock(cfg: &Value) -> Result<Clock, AjianError> {
         anchor.push(point);
         phase.push(row);
     }
+    Ok(Schedule {
+        k,
+        n,
+        foot,
+        anchor,
+        roll,
+        at_time,
+        direction,
+        ds,
+        rs,
+        run,
+        phase,
+        amount,
+        y,
+        center,
+        h,
+        times,
+        #[cfg(feature = "skills-steps")]
+        widths,
+        #[cfg(feature = "skills-steps")]
+        landing: 0,
+    })
+}
+
+fn decode(f: Flight, g: Schedule, energy: bool) -> Result<Clock, AjianError> {
+    let Schedule {
+        k,
+        n,
+        foot,
+        anchor,
+        roll,
+        at_time,
+        direction,
+        ds,
+        rs,
+        run,
+        phase,
+        amount,
+        y,
+        center,
+        h,
+        times,
+        #[cfg(feature = "skills-steps")]
+        widths,
+        #[cfg(feature = "skills-steps")]
+        landing,
+    } = g;
+    let seconds = times[times.len() - 20];
     let mut a = phase::begin(Gait { seconds, ..f.gait })?;
     let hz = a.p.hz;
     let spline = Pchip::new(&times, &k);
@@ -317,6 +419,9 @@ pub(super) fn clock(cfg: &Value) -> Result<Clock, AjianError> {
         *s -= start;
     }
     a.pace_v = a.col(|i| limit(a.v[i], 0.632 + 1.44 * run, 2.1 + 1.53 * run, 0.061));
+    if energy {
+        a.pace_v = a.col(|i| limit(a.v[i], 1.795, 5.56, 0.063));
+    }
     a.runs = vec![run; a.n()];
     a.phi =
         a.col(|i| (pass[i] + 0.526 - 0.056 * run + if a.p.left_lead { 0.0 } else { 1.0 }) * 0.5);
@@ -327,6 +432,21 @@ pub(super) fn clock(cfg: &Value) -> Result<Clock, AjianError> {
     }
     steering::learned_turn(&mut a);
     Ok(Clock {
+        #[cfg(feature = "skills-steps")]
+        times,
+        #[cfg(feature = "skills-steps")]
+        widths,
+        #[cfg(feature = "skills-steps")]
+        center,
+        #[cfg(feature = "skills-steps")]
+        y,
+        #[cfg(feature = "skills-steps")]
+        head: h,
+        #[cfg(feature = "skills-steps")]
+        top: f.count.div_ceil(f.skip),
+        #[cfg(feature = "skills-steps")]
+        landing,
+
         a,
         k,
         n,

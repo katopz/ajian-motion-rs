@@ -10,7 +10,7 @@ use super::super::{
 };
 use super::{clock::Clock, envelope, model, step_clearance};
 
-fn indices(c: &Clock, side: f64) -> impl Iterator<Item = (usize, f64)> + '_ {
+pub(super) fn indices(c: &Clock, side: f64) -> impl Iterator<Item = (usize, f64)> + '_ {
     let origin = c.k[0];
     let offset = if side * c.foot[(-origin) as usize] > 0.0 {
         0.0

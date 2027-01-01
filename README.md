@@ -2,15 +2,22 @@
 
 A Rust port of [Ajian Motion](https://github.com/Ajian-Motion/ajian-motion), the
 procedural human-animation engine by [@ycwdjb599-hub](https://github.com/ycwdjb599-hub)
-(TY) and contributors. It writes **the same bytes** as the original
-`motion.py`, without Python, NumPy, SciPy or Node, in a fraction of the time.
+(TY) and contributors. The default build reproduces the original 6.4
+motion outputs without Python, NumPy, SciPy or Node.
 
-Ported release: **6.5.0, without its full-body controllers** (the exact commit is
-in [`UPSTREAM`](UPSTREAM)). Everything that 6.4 did is here and unchanged, and so
-are the lookups of 6.5: `--find`, `--show`, `--describe`. `--preset`, `--generate`
-and examples 36 to 65 (stairs, vaults, ladders, doors, picking things up) need
-41,000 lines of Python that are not ported yet, and refuse by saying so. Their
-finished clips, upstream's `Motions/JSON`, work with `--check`, and from Rust with
+The [pinned release](UPSTREAM) is **6.5.0**. Catalog queries work in every build.
+Enable `skills-move` for the 29 built-in `move/` presets, including starts,
+stops, side steps, pivots, slopes and stairs.
+
+```sh
+cargo run --features skills-move -- --preset move/MixedSteps --out steps.json
+```
+
+Rust callers can use `ajian_motion::stride::generate_move("move/MixedSteps")?`.
+The result contains a `Motion` and `ClipExtras`. Only original settings are
+supported. The feature embeds nine additional parameter files. It adds no
+Python runtime or precomputed clips. Other controller families and `--generate`
+remain unavailable. The finished clips, upstream's `Motions/JSON`, work with `--check`, and from Rust with
 `Motion::from_clip`. To read events and props independently, pass the same
 JSON value to `ajian_motion::motion::ClipExtras::from_clip`. Named events keep
 their original text. Both named events and bare timestamps expose `seconds()`.
@@ -74,6 +81,14 @@ const { clip, refusal } = engine({ gait: "run", speed: 3.4, seconds: 4, turn: 60
 It needs WebAssembly SIMD, which every current browser has.
 
 ## How the port is checked
+
+The separate `scripts/sweep.py skills` comparison requires a binary built with
+`--features skills-move`. It generates all 29 presets in both engines. It
+reports raw byte matches and permits only `-0.0` versus `0.0` in pose arrays.
+Tiny differences in rotations around the toe axes can change the sign of a
+component that rounds to zero. Every other byte must match, including settings,
+event containers and props. The default sweep below uses a default build.
+
 
 * `cargo test` replays 278 pinned cases: every bundled example, scenes,
   routes, reconstructions, checks, refusals, and one case per bug ever found.

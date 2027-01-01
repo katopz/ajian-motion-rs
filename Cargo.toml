@@ -7,6 +7,9 @@ license = "MIT"
 repository = "https://github.com/katopz/ajian-motion-rs"
 keywords = ["animation", "procedural", "motion", "gait", "bvh"]
 
+[features]
+skills-move = []
+
 [dependencies]
 # Key order and exact float parsing are part of the byte contract.
 serde = { version = "1", features = ["derive"] }

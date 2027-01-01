@@ -66,9 +66,23 @@ pub enum GaitKind {
     Mix,
 }
 
+/// Which learned channels to add to the phase tables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Runner {
+    #[cfg(feature = "skills-move")]
+    Raw,
+    #[cfg(feature = "skills-move")]
+    Field,
+    Kinetic,
+}
+
 /// `phase.Gait`, with the extra fields of `course.Course` in `course`.
 #[derive(Clone, Debug)]
 pub struct Gait {
+    pub runner: Runner,
+    pub predict: bool,
+    #[cfg(feature = "skills-move")]
+    pub skill: bool,
     pub seconds: f64,
     pub speed: f64,
     pub hz: f64,
@@ -107,9 +121,41 @@ pub struct Course {
     pub readiness: f64,
 }
 
+impl Gait {
+    pub fn is_skill(&self) -> bool {
+        #[cfg(feature = "skills-move")]
+        {
+            self.skill
+        }
+        #[cfg(not(feature = "skills-move"))]
+        {
+            false
+        }
+    }
+
+    pub fn kinetic(&self) -> bool {
+        matches!(self.runner, Runner::Kinetic)
+    }
+
+    pub fn arm_field(&self) -> bool {
+        #[cfg(feature = "skills-move")]
+        {
+            self.runner != Runner::Raw
+        }
+        #[cfg(not(feature = "skills-move"))]
+        {
+            true
+        }
+    }
+}
+
 impl Default for Gait {
     fn default() -> Self {
         Gait {
+            runner: Runner::Kinetic,
+            predict: true,
+            #[cfg(feature = "skills-move")]
+            skill: false,
             seconds: 5.0,
             speed: 1.18,
             hz: 60.0,
@@ -202,6 +248,20 @@ pub struct Foot {
     pub pole: Col,
     /// Set by a route's `shoe`.
     pub explicit: Option<Col>,
+    #[cfg(feature = "skills-move")]
+    pub terrain: Option<GroundContact>,
+}
+
+/// The part of an ankle's support that changes with the local ground plane.
+#[cfg(feature = "skills-move")]
+#[derive(Clone, Default)]
+pub struct GroundContact {
+    pub relative_pitch: Col,
+    pub roughness: Col,
+    pub gradient: Col,
+    pub flexion_keep: Col,
+    pub y_under: Col,
+    pub newbend: Col,
 }
 
 pub struct State {

@@ -18,6 +18,31 @@ mod phase;
 mod pose;
 mod running;
 mod signal;
+#[cfg(feature = "skills-move")]
+mod skill_exit;
+#[cfg(feature = "skills-move")]
+mod skill_hike;
+#[cfg(feature = "skills-move")]
+mod skill_route;
+#[cfg(feature = "skills-move")]
+mod skill_stairs;
+#[cfg(feature = "skills-move")]
+mod skill_station;
+#[cfg(feature = "skills-move")]
+mod skill_walk;
+#[cfg(feature = "skills-move")]
+mod skills;
+#[cfg(feature = "skills-move")]
+pub(crate) use skills::render_move;
+#[cfg(feature = "skills-move")]
+pub use skills::{generate_move, MoveClip};
+#[cfg(feature = "skills-move")]
+fn field(cfg: &serde_json::Value, key: &str, default: f64) -> f64 {
+    cfg.get(key)
+        .and_then(serde_json::Value::as_f64)
+        .unwrap_or(default)
+}
+
 mod sprint;
 mod stand;
 mod state;

@@ -13,7 +13,7 @@ use crate::linalg::{cross, mul_mat, mv, tr, Mat3, Vec3};
 use crate::motion::Motion;
 use crate::rig;
 
-fn ray(pitch: f64, lateral: f64) -> Vec3 {
+pub(super) fn ray(pitch: f64, lateral: f64) -> Vec3 {
     let z = (1.0 - lateral * lateral).max(0.002).sqrt();
     [lateral, -z * pitch.cos(), z * pitch.sin()]
 }
@@ -172,11 +172,11 @@ fn scaled(mut x: Col, k: f64) -> Col {
 }
 
 /// Pitch of both bones and how far each leans out, for one arm.
-struct Swing {
-    angle: Col,
-    fore: Col,
-    side: Col,
-    low: Col,
+pub(super) struct Swing {
+    pub angle: Col,
+    pub fore: Col,
+    pub side: Col,
+    pub low: Col,
     /// How close the arm hangs to straight, before the rest pose blends in.
     passing: Col,
 }
@@ -262,7 +262,7 @@ fn swing(a: &State, s: f64, drift: &[f64], field: bool) -> Swing {
             w.low[i] += avoid * 0.666 / len_low;
         }
     }
-    if let Some(power) = &a.power {
+    if let Some(power) = a.power.as_ref().filter(|_| !a.p.is_skill()) {
         // A sudden change in the forearm plane is amplified at the fingertips.
         let filter = |x: &mut Col| {
             let soft = smooth(x, a.p.hz * 0.018);
@@ -278,8 +278,51 @@ fn swing(a: &State, s: f64, drift: &[f64], field: bool) -> Swing {
 }
 
 pub fn arms(a: &mut State, r: &mut World) {
+    place_arms(a, r, |_, _, _, _, _| {});
+}
+
+/// Blend in the initiating and braking arm strokes on the travel clock.
+#[cfg(feature = "skills-move")]
+pub(super) fn travel_arms(a: &mut State, r: &mut World, ends: &super::skill_route::Ends) {
+    place_arms(a, r, |a, _, _, side, swing| {
+        let (upper, fore) = if side == ends.first {
+            ("rupper", "rfore")
+        } else {
+            ("lupper", "lfore")
+        };
+        let (start_upper, start_fore) = (&ends.on[upper], &ends.on[fore]);
+        let (upper, fore) = if side == ends.last {
+            ("rupper", "rfore")
+        } else {
+            ("lupper", "lfore")
+        };
+        let (stop_upper, stop_fore) = (&ends.off[upper], &ends.off[fore]);
+        for (i, &u) in a.tau.iter().enumerate() {
+            let d = u - ends.k;
+            let strength = 0.69 - 0.30 * a.runs[i];
+            let warm = ease(u, -1.25, -0.49) * (1.0 - ease(u, 0.18, 1.27)) * strength;
+            let recover = ease(d, -0.34, 0.31) * (1.0 - ease(d, 1.23, 2.37)) * strength;
+            swing.angle[i] = mix(
+                mix(swing.angle[i], start_upper[i] - 0.024, warm),
+                stop_upper[i] - 0.024,
+                recover,
+            );
+            swing.fore[i] = mix(
+                mix(swing.fore[i], start_fore[i] - 0.096, warm),
+                stop_fore[i] - 0.082,
+                recover,
+            );
+        }
+    });
+}
+
+pub(super) fn place_arms(
+    a: &mut State,
+    r: &mut World,
+    guard: impl Fn(&State, &World, usize, f64, &mut Swing),
+) {
     let life = a.p.life;
-    let field = a.runs.iter().any(|r| *r > 0.0);
+    let field = a.p.arm_field() && a.runs.iter().any(|r| *r > 0.0);
     let amount = a.col(|i| {
         let quiet = a.armrest.as_ref().map_or(0.0, |w| w[i]);
         (a.runs[i] * a.armlife[i] * (1.0 - quiet)).clamp(0.0, 1.0)
@@ -301,13 +344,15 @@ pub fn arms(a: &mut State, r: &mut World) {
     for (s, j) in [(-1.0, 7usize), (1.0, 33)] {
         let drift = scaled(time_noise(&a.t, &mut a.seed, 0.89, 0.018, 0.0), life);
         let a = &*a;
+        let mut swing = swing(a, s, &drift, field);
+        guard(a, r, j, s, &mut swing);
         let Swing {
             angle,
             fore,
             side,
             low: side_low,
             passing,
-        } = swing(a, s, &drift, field);
+        } = swing;
         let arm: Vec<Vec3> = (0..a.n()).map(|i| ray(angle[i], side[i] * s)).collect();
         let low: Vec<Vec3> = (0..a.n()).map(|i| ray(fore[i], side_low[i] * s)).collect();
         for i in 0..a.n() {
@@ -405,7 +450,7 @@ pub fn render(mut a: State) -> Solved {
     let mut r = super::feet::legs(&mut a);
     torso(&mut a, &mut r);
     arms(&mut a, &mut r);
-    if let Some(power) = &a.power {
+    if let Some(power) = a.power.as_ref().filter(|_| !a.p.is_skill()) {
         let lift = super::balance::flight_height(&a.root, &r, power, a.p.hz);
         for (root, lift) in a.root.iter_mut().zip(lift) {
             root[1] += lift;

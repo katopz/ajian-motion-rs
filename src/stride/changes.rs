@@ -153,20 +153,25 @@ pub fn coordinate(a: &mut State) {
         carry(a, st, &ramps);
     }
     a.forward_support = smooth(&a.forward_support, hz * 0.069);
-    // Dissipate the short rebound at the last support, pelvis only: timing,
-    // travel and support centres stay independent of the upper body.
-    let mut braking = vec![0.0f64; n];
-    for before in stops.iter().filter_map(|s| s.before) {
-        let before = &ramps[before];
-        for (b, t) in braking.iter_mut().zip(&a.t) {
-            let age = t - before.tm;
-            *b = b.max(ease(age, -0.682, -0.211) * (1.0 - ease(age, 0.119, 0.531)) * before.drive);
+    // The skills controller keeps the measured rebound through braking.
+    if !a.p.is_skill() {
+        // Dissipate the short rebound at the last support, pelvis only: timing,
+        // travel and support centres stay independent of the upper body.
+        let mut braking = vec![0.0f64; n];
+        for before in stops.iter().filter_map(|s| s.before) {
+            let before = &ramps[before];
+            for (b, t) in braking.iter_mut().zip(&a.t) {
+                let age = t - before.tm;
+                *b = b.max(
+                    ease(age, -0.682, -0.211) * (1.0 - ease(age, 0.119, 0.531)) * before.drive,
+                );
+            }
         }
-    }
-    if braking.iter().any(|b| *b != 0.0) {
-        for column in [&mut a.depth, &mut a.sway] {
-            let calm = smooth(column, 0.18 * hz);
-            blend_to(column, |i| (calm[i], braking[i]));
+        if braking.iter().any(|b| *b != 0.0) {
+            for column in [&mut a.depth, &mut a.sway] {
+                let calm = smooth(column, 0.18 * hz);
+                blend_to(column, |i| (calm[i], braking[i]));
+            }
         }
     }
     a.ramps = ramps;
@@ -494,7 +499,7 @@ fn blend_stance(
             lift = mix(walk["lift_r"][i], act["r_h"][i], high).max(0.0)
                 * (1.0 - ease(d, -0.42, -0.016));
         }
-        let (h, z) = rocker(roll, toe);
+        let (h, z) = rocker(&a.p, roll, toe);
         let mut ank = add(goal, turned(&ry(heading), 0.0, 0.0, z));
         ank[1] = lift + h;
         f.ank[i] = mix3(f.ank[i], ank, mixw);
@@ -606,7 +611,7 @@ pub fn finish(mut a: State) -> Solved {
     torso(&mut a, &mut r);
     response(&a, &mut r);
     arms(&mut a, &mut r);
-    if let Some(power) = &a.power {
+    if let Some(power) = a.power.as_ref().filter(|_| !a.p.is_skill()) {
         let rise = flight_height(&a.root, &r, power, a.p.hz);
         for (root, rise) in a.root.iter_mut().zip(rise) {
             root[1] += rise;

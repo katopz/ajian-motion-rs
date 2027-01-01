@@ -81,6 +81,13 @@ fn ramp(c: &Course, start: f64, stop: f64, t0: f64) -> Ramp {
 
 /// The timed plan: total seconds and effort nodes in the gait, ramps, stops.
 pub fn schedule(p: &Gait) -> Result<(Gait, Vec<Ramp>, Vec<Stop>), AjianError> {
+    schedule_levels(p, &[])
+}
+
+fn schedule_levels(
+    p: &Gait,
+    power_by_level: &[Option<f64>],
+) -> Result<(Gait, Vec<Ramp>, Vec<Stop>), AjianError> {
     let c = p.course.as_ref().expect("a course");
     if c.levels.len() < 2 {
         return Err(AjianError::Message(
@@ -91,7 +98,11 @@ pub fn schedule(p: &Gait) -> Result<(Gait, Vec<Ramp>, Vec<Stop>), AjianError> {
     let mut nodes: Vec<[f64; 2]> = vec![];
     let (mut last, mut now) = (0.0f64, 0.0f64);
     for (i, &[v, dwell]) in c.levels.iter().enumerate() {
-        let power = 0.98 * ease(v, 4.20, 5.34);
+        let power = power_by_level
+            .get(i)
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| 0.98 * ease(v, 4.20, 5.34));
         if i > 0 {
             if (last - v).abs() <= 0.026 {
                 return Err(AjianError::Message(
@@ -177,7 +188,11 @@ fn pace(a: &mut State) -> Result<(), AjianError> {
         .zip(&north)
         .map(|(e, n)| [e - e0, 0.0, n - n0])
         .collect();
-    check_turn_rate(a)?;
+    // Only the public stride recipe limits turn rate. The skill controller
+    // also handles short redirects across adjacent stops.
+    if !a.p.is_skill() {
+        check_turn_rate(a)?;
+    }
     for s in &mut a.stops {
         s.pos = interp3(s.at, &a.t, &a.path);
         s.h = interp(s.at, &a.t, &a.heading_slow);
@@ -338,6 +353,16 @@ fn step_clock(a: &mut State) -> Result<(), AjianError> {
 /// `CourseTime(p)`.
 pub fn course_time(p: &Gait) -> Result<State, AjianError> {
     let (timed, ramps, stops) = schedule(p)?;
+    timeline(timed, ramps, stops)
+}
+
+#[cfg(feature = "skills-move")]
+pub(super) fn skill_time(p: &Gait, powers: &[Option<f64>]) -> Result<State, AjianError> {
+    let (timed, ramps, stops) = schedule_levels(p, powers)?;
+    timeline(timed, ramps, stops)
+}
+
+fn timeline(timed: Gait, ramps: Vec<Ramp>, stops: Vec<Stop>) -> Result<State, AjianError> {
     let mut a = begin(timed)?;
     a.ramps = ramps;
     a.stops = stops;

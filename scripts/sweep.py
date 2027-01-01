@@ -6,6 +6,8 @@ the port's binary, and compares output bytes, stdout, exit codes, warnings and
 refusals.
 
     scripts/upstream.sh oracle    # upstream at the pin, and its Python, in .raw/
+    cargo build --release --features skills-move
+    .raw/ajian-venv/bin/python scripts/sweep.py skills   # 29 built-in move presets
     cargo build --release --bins --examples
     .raw/ajian-venv/bin/python scripts/sweep.py 0 2000              # every lane
     .raw/ajian-venv/bin/python scripts/sweep.py scenes,check 0 500  # seeds of these lanes
@@ -57,6 +59,7 @@ import io
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -830,7 +833,51 @@ def prepare():
     presets.subprocess = types.SimpleNamespace(run=stop, PIPE=None)
 
 
+def pose_bytes(data):
+    """Allow only the sign of an exactly zero float inside the pose rows."""
+    prefix, marker, body = data.partition(b'"poses":[')
+    rows, end, rest = body.partition(b'],"controller":')
+    if not marker or not end:
+        raise ValueError("unexpected move clip layout")
+    rows = re.sub(rb"(?<=[,\[])-0\.0(?=[,\]])", b"0.0", rows)
+    return prefix + marker + rows + end + rest
+
+
+def skills():
+    """Compare the full move catalog without importing the legacy worker stub."""
+    if not hasattr(np, "trapz"):
+        np.trapz = np.trapezoid  # compatibility with pre-2.4 upstream
+    sys.path.insert(0, str(ORACLE / "skills65"))
+    import solve
+
+    keys = sorted(k for k in solve.CATALOG if k.startswith("move/"))
+    if len(keys) != 29:
+        sys.exit(f"expected 29 move presets, found {len(keys)}")
+    exact = matched = 0
+    with tempfile.TemporaryDirectory() as directory:
+        for key in keys:
+            target = Path(directory) / (key.split("/")[1] + ".json")
+            subprocess.run([BIN, "--preset", key, "--out", target],
+                           stdout=subprocess.DEVNULL, check=True)
+            expected = json.dumps(solve.clip(key, {}), separators=(",", ":"),
+                                  default=solve.as_json, allow_nan=False).encode()
+            actual = target.read_bytes()
+            if expected == actual:
+                exact += 1
+                matched += 1
+                continue
+            if pose_bytes(actual) == pose_bytes(expected):
+                matched += 1
+                print(key, "pose signed zero only")
+            else:
+                print(key, "unexpected byte difference")
+    print(f"move ({len(keys)} presets): {exact} raw matches, {matched} matches after pose zero normalization")
+    return int(matched != len(keys))
+
+
 def main():
+    if sys.argv[1:] == ["skills"]:
+        sys.exit(skills())
     for need in (ORACLE / "motion.py", Path(BIN), Path(LEGACY)):
         if not need.is_file():
             sys.exit(f"{need} is missing, see the docstring")

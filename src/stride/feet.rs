@@ -1,7 +1,7 @@
 //! `movement/stride/feet.py`: the contact-aware lower-body solve. Positive foot
 //! pitch rolls off the toes; side `s = -1` is the anatomical left.
 
-use super::state::{world, Col, Foot, State};
+use super::state::{world, Col, Foot, Gait, State};
 use super::vectors::{
     add, align, bone, ease, leg, length, limit, mix, rest, ry, scale, smooth, smooth3, smoother,
     softplus, sub, turned, unit, xyz, World, EZ,
@@ -11,26 +11,38 @@ use crate::linalg::{dot3, logaddexp, mul_mat, mv, Mat3, Vec3};
 /// Hip joints of the left and right leg chains.
 const HIPS: [usize; 2] = [69, 83];
 
-fn smoother_min(z: &[f64], r: f64) -> f64 {
+pub(super) fn smoother_min(z: &[f64], r: f64) -> f64 {
     -r * z.iter().map(|z| -z / r).reduce(logaddexp).expect("a row")
 }
 
 /// Foot pitch and toe pitch to ankle height and rolling forward offset.
-pub fn rocker(p: f64, toe: f64) -> (f64, f64) {
+pub fn rocker(gait: &Gait, p: f64, toe: f64) -> (f64, f64) {
     let ((si, co), (sb, cb)) = (p.sin_cos(), toe.sin_cos());
-    let y0 = rest(71)[1] - 0.001;
-    let (dy, dz) = (-bone(72)[1], bone(72)[2]);
-    let toe_base = rest(72)[1] - 0.002;
-    let tip = toe_base - 0.003;
+    // Skills use fixed sole landmarks. The stride generator derives its
+    // contact points from the rest rig instead.
+    let (y0, dy, dz, toe_base, tip, heel_z, toe_z) = if gait.is_skill() {
+        (0.0742, 0.0537, 0.09666, 0.0195, 0.0152, 0.025, 0.001)
+    } else {
+        let base = rest(72)[1] - 0.002;
+        (
+            rest(71)[1] - 0.001,
+            -bone(72)[1],
+            bone(72)[2],
+            base,
+            base - 0.003,
+            0.028,
+            0.012,
+        )
+    };
     // The heel, the ball, the toe base and the toe tip; the lowest one carries.
     let h = [
-        y0 * co - 0.028 * si,
+        y0 * co - heel_z * si,
         y0 * co + 0.04 * si,
-        dy * co + dz * si + toe_base * cb + 0.012 * sb,
+        dy * co + dz * si + toe_base * cb + toe_z * sb,
         dy * co + dz * si + tip * cb + 0.055 * sb,
     ];
     let y = 0.001 - smoother_min(&h.map(|h| -h), 0.00145);
-    let heel = -0.028 * (1.0 - co) + y0 * si;
+    let heel = -heel_z * (1.0 - co) + y0 * si;
     let ball = dz * (1.0 - co) + dy * si + 0.055 * (1.0 - cb) + tip * sb;
     (y, mix(heel, ball, ease(p, -0.09, 0.07)))
 }
@@ -59,17 +71,20 @@ pub fn foot_plan(a: &State, s: f64) -> Foot {
             * (1.0 - free)
             * ease(phase[i], 0.28 - 0.095 * r[i], 0.453 - 0.115 * r[i])
     });
-    if r.iter().any(|r| *r > 0.0) {
+    if a.p.kinetic() && r.iter().any(|r| *r > 0.0) {
         b = super::running::release(a, &phase, &p, &b);
     }
-    let (h, z): (Col, Col) = (0..a.n()).map(|i| rocker(p[i], b[i])).unzip();
+    let (h, z): (Col, Col) = (0..a.n()).map(|i| rocker(&a.p, p[i], b[i])).unzip();
     let footy = side("footy");
     let free_yaw = a.col(|i| a.h[i] + s * limit(0.77 * footy[i], -0.098, 0.245, 0.015));
     let fixed = a.at(&free_yaw, &ahead(0.21));
     // A tighter curve keeps the support bearing through toe-off.
-    let (late, early) = (a.at(&a.h, &ahead(0.53)), a.at(&a.h, &ahead(-0.072)));
-    let bend = a
-        .col(|i| ease((late[i] - early[i]).abs(), 0.008, 0.218) * (1.0 - ease(a.v[i], 3.15, 4.15)));
+    let bend = if a.p.is_skill() {
+        vec![0.0; a.n()]
+    } else {
+        let (late, early) = (a.at(&a.h, &ahead(0.53)), a.at(&a.h, &ahead(-0.072)));
+        a.col(|i| ease((late[i] - early[i]).abs(), 0.008, 0.218) * (1.0 - ease(a.v[i], 3.15, 4.15)))
+    };
     let yaw = a.col(|i| {
         let (f, r) = (phase[i], r[i]);
         let locked = ease(f, -0.096 + 0.06 * r, -0.001 + 0.105 * r)
@@ -143,9 +158,10 @@ pub fn foot_plan(a: &State, s: f64) -> Foot {
     let (y0, y1) = (a.at(&yraw, &left), a.at(&yraw, &a.col(|i| left[i] + 1.0)));
     let release = a.col(|i| ease(phase[i], 0.505 - 0.219 * r[i], 0.631 - 0.193 * r[i]));
     let strike = a.col(|i| 1.0 - ease(phase[i], -0.071 + 0.067 * r[i], 0.012 + 0.107 * r[i]));
+    let ankle_height = if a.p.is_skill() { 0.075 } else { rest(71)[1] };
     let lift = a.col(|i| {
         let baseline = mix(y0[i], y1[i], smoother(phase2[i], 0.0, 1.0));
-        let dy = yraw[i] - baseline + rest(71)[1] - h[i];
+        let dy = yraw[i] - baseline + ankle_height - h[i];
         0.0026 * softplus(dy / 0.0026) * (release[i] + strike[i])
     });
     for i in 0..a.n() {
@@ -173,6 +189,8 @@ pub fn foot_plan(a: &State, s: f64) -> Foot {
         p,
         phase,
         explicit: None,
+        #[cfg(feature = "skills-move")]
+        terrain: None,
     }
 }
 
@@ -191,7 +209,7 @@ pub fn straight_hip(a: &State) -> Vec<Mat3> {
 }
 
 /// A time-symmetric soft maximum, without a hard clamp at peak reach.
-fn soft_envelope(x: &[f64], sigma: f64, soft: f64) -> Col {
+pub(super) fn soft_envelope(x: &[f64], sigma: f64, soft: f64) -> Col {
     let c = smooth(x, sigma * 1.5);
     let exp: Col = x
         .iter()
@@ -207,7 +225,7 @@ fn soft_envelope(x: &[f64], sigma: f64, soft: f64) -> Col {
 
 /// Pelvis height from the measured knee flexion of the loaded legs, under the
 /// highest pelvis both legs can reach.
-pub fn vertical(a: &mut State, feet: &[Foot; 2], hip: &[Mat3]) {
+pub fn vertical(a: &mut State, feet: &[Foot; 2], hip: &[Mat3]) -> Col {
     let n = a.n();
     let (mut top, mut level, mut load) = (vec![[0.0; 2]; n], vec![0.0; n], vec![0.0; n]);
     for (k, (j, f)) in HIPS.into_iter().zip(feet).enumerate() {
@@ -236,6 +254,7 @@ pub fn vertical(a: &mut State, feet: &[Foot; 2], hip: &[Mat3]) {
         let extra = 0.0009 * softplus((difference[i] - down) / 0.0009);
         a.root[i][1] += a.desired[i] - down - extra;
     }
+    difference
 }
 
 /// Knee and ankle of a two-bone chain toward `goal`, the knee toward `hint`.

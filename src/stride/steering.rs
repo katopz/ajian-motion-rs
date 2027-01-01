@@ -50,7 +50,7 @@ pub fn learned_turn(a: &mut State) {
         a.extra_lean[i] = (a.propel[i] * 0.43).tanh() * 0.023;
     }
     a.arms_turn = Some(a.col(|i| a.pose_lead[i] * 0.67 + a.extra_yaw[i] * 0.13));
-    if peak(&r) > 0.001 && span(&h) > 0.001 {
+    if a.p.kinetic() && peak(&r) > 0.001 && span(&h) > 0.001 {
         super::banking::response(a);
     }
 }

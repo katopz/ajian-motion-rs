@@ -3,7 +3,7 @@
 
 use super::feet::rocker;
 use super::kernels::Band;
-use super::state::{Col, Foot, State};
+use super::state::{Col, Foot, Gait, State};
 use super::vectors::{
     add, body, bone, ease, length, limit, mix, rest, ry, scale, smooth, smoother, softplus, sub,
     turned, unit, World, EY, EZ,
@@ -23,17 +23,26 @@ fn normal_matrix(n: usize, hz: f64) -> Band {
     const CURVE: [f64; D] = [
         0.038, 0.052, 0.038, 0.038, 0.029, 0.029, 0.031, 0.031, 0.049, 0.049,
     ];
-    let mut bands = Band::new(n * D, 2 * D + 1);
-    for c in 0..n * D {
+    smoothness(n, hz, SLOPE, CURVE)
+}
+
+pub(super) fn smoothness<const N: usize>(
+    n: usize,
+    hz: f64,
+    slope: [f64; N],
+    curve: [f64; N],
+) -> Band {
+    let mut bands = Band::new(n * N, 2 * N + 1);
+    for c in 0..n * N {
         *bands.at(0, c) = 1.0;
     }
-    for (scales, stencil) in [(SLOPE, &[1.0, -1.0][..]), (CURVE, &[1.0, -2.0, 1.0][..])] {
+    for (scales, stencil) in [(slope, &[1.0, -1.0][..]), (curve, &[1.0, -2.0, 1.0][..])] {
         let order = stencil.len() - 1;
         for (i, v) in stencil.iter().enumerate() {
             for (j, u) in stencil.iter().enumerate().skip(i) {
-                for c in 0..(n - order) * D {
-                    let weight = (scales[c % D] * hz).powi(2 * order as i32);
-                    *bands.at((j - i) * D, i * D + c) += weight * v * u;
+                for c in 0..(n - order) * N {
+                    let weight = (scales[c % N] * hz).powi(2 * order as i32);
+                    *bands.at((j - i) * N, i * N + c) += weight * v * u;
                 }
             }
         }
@@ -63,17 +72,20 @@ struct Limb {
 
 fn prepare(a: &State, f: &Foot, hip: &[Mat3], j: usize) -> Limb {
     let v = &a.runs;
-    let runs = v.iter().any(|v| *v > 0.0);
+    let runs = a.p.kinetic() && v.iter().any(|v| *v > 0.0);
     // A lifted foot may roll more easily than one flat on the floor.
     let release = a.col(|i| ease(f.phase[i], 0.37 - 0.12 * v[i], 0.535 - 0.205 * v[i]));
+    let contact = &f.p;
+    #[cfg(feature = "skills-move")]
+    let contact = f.terrain.as_ref().map_or(contact, |g| &g.relative_pitch);
     let da = a.col(|i| {
-        let flex = ease(f.p[i], 0.007, 0.205) * release[i];
+        let flex = ease(contact[i], 0.007, 0.205) * release[i];
         (0.26 * (1.0 - f.lock[i]) + 0.97 * flex) * (0.126 + 0.047 * v[i])
-            + ease(-f.p[i], 0.01, 0.229) * 0.049
+            + ease(-contact[i], 0.01, 0.229) * 0.049
     });
     let db = a.col(|i| {
         let late = ease(f.phase[i], 0.543 - 0.184 * v[i], 0.678 - 0.161 * v[i]);
-        let hinge = 1.0 - release[i] * (1.0 - late) * ease(f.p[i], 0.05, 0.265);
+        let hinge = 1.0 - release[i] * (1.0 - late) * ease(contact[i], 0.05, 0.265);
         da[i] * if runs { mix(hinge, 1.0, v[i]) } else { hinge }
     });
     let mut limb = Limb {
@@ -96,7 +108,7 @@ fn prepare(a: &State, f: &Foot, hip: &[Mat3], j: usize) -> Limb {
         toe: f.toe.clone(),
         knee: f.bend.clone(),
     };
-    (limb.h, limb.z) = (0..a.n()).map(|i| rocker(f.p[i], f.toe[i])).unzip();
+    (limb.h, limb.z) = (0..a.n()).map(|i| rocker(&a.p, f.p[i], f.toe[i])).unzip();
     // Near a route's terminal footprint the knee absorbs the residual.
     if let Some(explicit) = &f.explicit {
         let free = smooth(
@@ -109,15 +121,26 @@ fn prepare(a: &State, f: &Foot, hip: &[Mat3], j: usize) -> Limb {
             limb.dz[i] *= 1.0 - 0.33 * free[i];
         }
     }
+    #[cfg(feature = "skills-move")]
+    if let Some(ground) = &f.terrain {
+        for i in 0..a.n() {
+            let delta = ground.roughness[i];
+            limb.da[i] *= 0.49 - 0.23 * delta;
+            limb.db[i] *= 0.49 - 0.23 * delta;
+            limb.dk[i] *= 1.0 + 0.65 * delta;
+            limb.dk[i] *= 1.0 - 0.68 * ground.flexion_keep[i];
+            limb.fwd[i][1] = ground.gradient[i];
+        }
+    }
     limb
 }
 
 /// `(foot pitch, toe pitch, ankle, knee)` of side `idx` under coefficients `x`.
-fn patch(d: &Limb, i: usize, x: &[f64], idx: usize) -> (f64, f64, Vec3, f64) {
+fn patch(gait: &Gait, d: &Limb, i: usize, x: &[f64], idx: usize) -> (f64, f64, Vec3, f64) {
     let (ang, up, step, bend) = (x[2 + idx], x[4 + idx], x[6 + idx], x[8 + idx]);
     let p = d.p[i] + d.da[i] * ang;
     let b = d.toe[i] + d.db[i] * ang;
-    let (h, z) = rocker(p, b);
+    let (h, z) = rocker(gait, p, b);
     let th = (h - d.h[i]) + up * d.dy[i];
     let tz = (z - d.z[i]) + step * d.dz[i];
     let ank = add(add(d.raw[i], scale(EY, th)), scale(d.fwd[i], tz));
@@ -159,15 +182,15 @@ pub fn joint_solve(a: &mut State, feet: &mut [Foot; 2], hip: &[Mat3]) {
             let root = root_at(&x, i);
             let tol = 0.00073 + 0.0006 * v[i];
             for (k, u) in limbs.iter().enumerate() {
-                let (p, b, ank, knee) = patch(u, i, xi, k);
+                let (p, b, ank, knee) = patch(&a.p, u, i, xi, k);
                 let limb = sub(sub(ank, root), u.hip[i]);
                 let direction = unit(limb);
                 let real = span(u.a, u.b, knee);
                 let err = length(limb) - real;
                 let forward = dot3(direction, u.fwd[i]);
                 let eps = 0.00025;
-                let (h1, z1) = rocker(p + u.da[i] * eps, b + u.db[i] * eps);
-                let (h0, z0) = rocker(p - u.da[i] * eps, b - u.db[i] * eps);
+                let (h1, z1) = rocker(&a.p, p + u.da[i] * eps, b + u.db[i] * eps);
+                let (h0, z0) = rocker(&a.p, p - u.da[i] * eps, b - u.db[i] * eps);
                 let mut row = [0.0; D];
                 row[0] = -dot3(direction, up[i]);
                 row[1] = -dot3(direction, ahead[i]);
@@ -195,7 +218,7 @@ pub fn joint_solve(a: &mut State, feet: &mut [Foot; 2], hip: &[Mat3]) {
     let mut floor = vec![f64::NEG_INFINITY; n];
     for (k, (f, u)) in feet.iter_mut().zip(&limbs).enumerate() {
         for i in 0..n {
-            let (p, b, ank, knee) = patch(u, i, &x[i * D..(i + 1) * D], k);
+            let (p, b, ank, knee) = patch(&a.p, u, i, &x[i * D..(i + 1) * D], k);
             // What is left of the support error resolves along the whole leg.
             let knee = limit(knee, 0.113 + 0.054 * v[i], 2.64, 0.026);
             let top = add(root[i], u.hip[i]);
@@ -204,7 +227,15 @@ pub fn joint_solve(a: &mut State, feet: &mut [Foot; 2], hip: &[Mat3]) {
             f.ank[i] = add(top, scale(direction, span(u.a, u.b, knee)));
             f.p[i] = p;
             f.toe[i] = b;
-            floor[i] = floor[i].max(rocker(p, b).0 - f.ank[i][1]);
+            let height = rocker(&a.p, p, b).0;
+            #[cfg(feature = "skills-move")]
+            let height = if let Some(ground) = &mut f.terrain {
+                ground.newbend[i] = knee;
+                height + ground.y_under[i]
+            } else {
+                height
+            };
+            floor[i] = floor[i].max(height - f.ank[i][1]);
         }
     }
     let rise: Col = floor

@@ -19,7 +19,7 @@ pub fn request(p: &Gait, t: &[f64], v: &[f64]) -> Col {
         .collect()
 }
 
-fn template(v: &[f64], drive: &[f64], phi: &[f64]) -> Channels {
+pub(super) fn template(v: &[f64], drive: &[f64], phi: &[f64]) -> Channels {
     let d = group("sprint");
     let data = d.arr("data");
     let h = (data.shape[2] - 1) / 2;

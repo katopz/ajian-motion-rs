@@ -1,7 +1,5 @@
 //! Upstream's `movement/presets.py`: the 200 presets and the on-demand
-//! controllers of 6.5, to search and to read. The controllers themselves
-//! (`skills65/engine`) are not ported, so [`render`] checks the request as
-//! upstream does and then refuses.
+//! controllers of 6.5. Generation is opt-in and separate from lookup.
 
 use crate::cli::CliError;
 use crate::conversational_hands::casefold;
@@ -101,6 +99,13 @@ pub(crate) fn render(preset: Option<&str>, changes: &[String]) -> Result<Value, 
     if !finite {
         return refuse("Out of range float values are not JSON compliant");
     }
+    #[cfg(feature = "skills-move")]
+    if let Some(key) = preset.filter(|k| k.starts_with("move/")) {
+        if !changes.is_empty() {
+            return refuse("Move presets currently require their original settings");
+        }
+        return crate::stride::render_move(key).map_err(|e| CliError::Arg(e.to_string()));
+    }
     refuse(UNPORTED)
 }
 
@@ -122,6 +127,15 @@ fn json_is_finite(text: &str) -> bool {
     // Without a point or an exponent it is an integer, of any size.
     let whole = digits.iter().all(u8::is_ascii_digit);
     !number || whole || text.parse::<f64>().map_or(true, f64::is_finite)
+}
+
+#[cfg(feature = "skills-move")]
+pub(crate) fn move_preset(key: &str) -> Option<&'static Value> {
+    static CATALOG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    if !key.starts_with("move/") {
+        return None;
+    }
+    CATALOG.get_or_init(|| parse(PRESETS)).get(key)
 }
 
 #[cfg(test)]

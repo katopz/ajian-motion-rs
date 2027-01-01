@@ -147,12 +147,17 @@ pub fn begin(p: Gait) -> Result<State, AjianError> {
     {
         return refuse("Sharpness must be in [0,1]");
     }
+    Ok(clock(p))
+}
+
+/// Allocate a clock after the controller has validated its own duration.
+pub(super) fn clock(p: Gait) -> State {
     let pad = (p.pad * p.hz) as usize;
     let last = (p.seconds * p.hz).round_ties_even() as i64 + pad as i64;
     let t: Col = (-(pad as i64)..=last).map(|i| i as f64 / p.hz).collect();
     let n = t.len();
     let zero = || vec![0.0; n];
-    Ok(State {
+    State {
         detail: Detail::Full,
         seed: Generator::from_seed(p.seed),
         dt: 1.0 / p.hz,
@@ -214,7 +219,7 @@ pub fn begin(p: Gait) -> Result<State, AjianError> {
         forward_support: zero(),
         t,
         p,
-    })
+    }
 }
 
 /// `Timeline(settings)`: one gait at a smooth pace, turning along `angles`.
@@ -223,7 +228,9 @@ pub fn timeline(p: Gait) -> Result<State, AjianError> {
     angular(&mut a);
     phase_profile(&mut a);
     if !a.p.angles.is_empty() && span(&a.heading) > 1.0e-6 {
-        check_turn_rate(&a)?;
+        if !a.p.is_skill() {
+            check_turn_rate(&a)?;
+        }
         steering::learned_turn(&mut a);
     }
     Ok(a)
@@ -333,8 +340,10 @@ pub fn decode(a: &mut State) {
     a.y = super::state::Channels::from_rows(phase_model(false).channels, &features);
     a.ratio = a.col(|i| a.pace_v[i] * 120.0 / a.cad[i] / leg() / stats[i][5].max(0.15));
     a.stats = stats;
-    inference::prediction(a);
-    if peak(&a.runs) > 0.0 {
+    if a.p.predict {
+        inference::prediction(a);
+    }
+    if a.p.kinetic() && peak(&a.runs) > 0.0 {
         running::kinetic(a);
     }
     let driven = a.p.gait == GaitKind::Sprint || !a.p.burst.is_empty();
@@ -353,7 +362,7 @@ pub fn decode(a: &mut State) {
     }
 }
 
-fn prepare(a: &mut State) {
+pub(super) fn prepare(a: &mut State) {
     let leg = leg();
     a.h = a.heading_slow.clone();
     a.r = a.h.iter().map(|h| ry(*h)).collect();

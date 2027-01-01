@@ -52,7 +52,11 @@ impl Group {
 /// `weights.group(name)`.
 pub fn group(name: &str) -> &'static Group {
     static GROUPS: OnceLock<HashMap<String, Group>> = OnceLock::new();
-    let groups = GROUPS.get_or_init(|| parse(MODEL));
+    #[cfg(feature = "skills-move")]
+    if let Some(table) = move_table(name) {
+        return table;
+    }
+    let groups = GROUPS.get_or_init(|| parse(MODEL, None));
     groups
         .get(name)
         .unwrap_or_else(|| panic!("stride weights: no group {name}"))
@@ -66,7 +70,34 @@ fn u32le(b: &[u8], at: usize) -> usize {
     u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) as usize
 }
 
-fn parse(zip: &[u8]) -> HashMap<String, Group> {
+#[cfg(feature = "skills-move")]
+fn move_table(name: &str) -> Option<&'static Group> {
+    macro_rules! table {
+        ($path:literal) => {{
+            static TABLE: OnceLock<Group> = OnceLock::new();
+            TABLE.get_or_init(|| {
+                let bytes = include_bytes!(concat!("../../assets/skills65/models/", $path, ".npz"));
+                parse(bytes, Some(name))
+                    .remove(name)
+                    .expect("embedded move table")
+            })
+        }};
+    }
+    Some(match name {
+        "side" => table!("M3/side"),
+        "side-upper" => table!("M3/side-upper"),
+        "terrain" => table!("M6/terrain"),
+        "strength" => table!("M6/strength"),
+        "wave" => table!("M6/wave"),
+        "step-life" => table!("M7/step-life"),
+        "steps" => table!("M7/steps"),
+        "pivot" => table!("M3/pivot"),
+        "pivot-upper" => table!("M3/pivot-upper"),
+        _ => return None,
+    })
+}
+
+fn parse(zip: &[u8], group: Option<&str>) -> HashMap<String, Group> {
     let end = (0..=zip.len() - 22)
         .rev()
         .find(|&i| zip[i..].starts_with(b"PK\x05\x06"))
@@ -93,10 +124,11 @@ fn parse(zip: &[u8]) -> HashMap<String, Group> {
     }
     let mut groups: HashMap<String, Group> = HashMap::new();
     for ((name, ..), raw) in members.iter().zip(unpack(&members)) {
-        let (g, field) = name
-            .trim_end_matches(".npy")
-            .split_once('/')
-            .expect("group/field");
+        let key = name.trim_end_matches(".npy");
+        let (g, field) = match group {
+            Some(g) => (g, key),
+            None => key.split_once('/').expect("group/field"),
+        };
         read_npy(&raw, field, groups.entry(g.to_string()).or_default());
     }
     groups
@@ -144,7 +176,7 @@ fn read_npy(raw: &[u8], field: &str, into: &mut Group) {
     assert!(raw.starts_with(b"\x93NUMPY\x01"), "npy v1 member");
     let body = 10 + u16le(raw, 8);
     let header = std::str::from_utf8(&raw[10..body]).expect("npy header");
-    assert!(header.contains("'fortran_order': False"), "C order");
+    let column_major = header.contains("'fortran_order': True");
     let quoted = |key: &str| header.split_once(key).expect(key).1;
     let descr = quoted("'descr': '").split('\'').next().unwrap();
     let shape: Vec<usize> = quoted("'shape': (")
@@ -168,7 +200,24 @@ fn read_npy(raw: &[u8], field: &str, into: &mut Group) {
     match descr {
         "<f8" => {
             let words = data.as_chunks::<8>().0.iter();
-            let v = words.map(|c| f64::from_le_bytes(*c)).collect();
+            let mut v: Vec<_> = words.map(|c| f64::from_le_bytes(*c)).collect();
+            if column_major {
+                let &[rows, cols] = shape.as_slice() else {
+                    panic!("expected a two-dimensional basis")
+                };
+                v = (0..v.len())
+                    .map(|i| v[(i % cols) * rows + i / cols])
+                    .collect();
+            }
+            into.arrays.insert(field.into(), floats(shape, v));
+        }
+        "<i4" => {
+            let v = data
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f64::from(i32::from_le_bytes(*c)))
+                .collect();
             into.arrays.insert(field.into(), floats(shape, v));
         }
         "<f4" => {

@@ -6,8 +6,9 @@ Visibility: public
 
 The native library and CLI generate, read, check and export motion clips.
 The browser adapter in `wasm/` calls the same Rust library for gaits, routes
-and scenes. Its separate Cargo workspace keeps native builds independent
-of the browser toolchain.
+and scenes. The optional native `skills-move` feature generates built-in
+move presets from fitted parameters. Its tables stay out of default builds.
+The adapter has a separate Cargo workspace for the browser toolchain.
 
 ## Does not own
 

@@ -1,0 +1,34 @@
+# Ajian Motion dependency and compatibility contract
+
+Visibility: public
+
+## Owns
+
+The native library and CLI generate, read, check and export motion clips.
+The browser adapter in `wasm/` calls the same Rust library for gaits, routes
+and scenes. Its separate Cargo workspace keeps native builds independent
+of the browser toolchain.
+
+## Does not own
+
+Character rendering and the upstream Python controllers are outside this port.
+The 6.5 catalog describes presets even when their generators are unavailable.
+An unsupported request must report the limitation. A finished clip can still
+be read and checked.
+
+## May depend on
+
+| Crate | Location | Used by |
+|---|---|---|
+| `serde_json` | crates.io | Native library and browser adapter, with `preserve_order` and `float_roundtrip` |
+| `thiserror` | crates.io | Native library |
+| `ajian-motion` | `..` relative to `wasm/Cargo.toml` | Browser adapter |
+
+Python provides the reference engine and comparison scripts. Node runs browser
+parity tests. Neither is required by the native executable.
+
+## Compatibility
+
+Keep JSON key order, number formatting, refusal messages and exit codes under
+test. See the [comparison results](README.md#how-the-port-is-checked) for
+known differences and [release notes](.docs/001_release_scope.md) for scope.

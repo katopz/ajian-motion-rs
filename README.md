@@ -114,6 +114,9 @@ there, and other platforms are not tested. What is known to differ:
 
 ## Speed
 
+The table and figures below use the 6.4.0 measurements recorded in `1c9d6c3`.
+See [release scope](.docs/001_release_scope.md) and the [dependency contract](BOUNDARY.md).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="bench/chart-dark.svg">
   <img alt="Median milliseconds per task, Python against Rust. The table below has every number." src="bench/chart-light.svg">

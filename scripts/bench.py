@@ -35,7 +35,7 @@ COLD = [
     ("command: --example sit", ["--example", "sit"], True),
     ("command: --route", ["--route", str(ORACLE / "docs/day1-route.json")], True),
     ("command: --scene", ["--scene", "scene.json"], True),
-    ("command: --input", ["--input", str(ORACLE / "examples/set-case.json")], True),
+    ("command: --input", ["--input", str(ORACLE / "examples/set-cup.json")], True),
     ("command: --check", ["--check", str(ORACLE / "examples/run.json")], False),
 ]
 

@@ -7,6 +7,7 @@ use crate::check;
 use crate::compose;
 use crate::export;
 use crate::format::{self, AjianError, DEFAULT_KEYS, KEY_COUNTS};
+use crate::presets;
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,12 @@ struct Args {
     scene: Option<PathBuf>,
     route: Option<PathBuf>,
     list: bool,
+    generate: Option<String>,
+    describe: Option<String>,
+    find: Option<String>,
+    show: Option<String>,
+    preset: Option<String>,
+    set: Vec<String>,
     check: Option<PathBuf>,
     keys: Option<usize>,
     speed: Option<f64>,
@@ -36,17 +43,17 @@ struct Args {
 }
 
 fn catalog() -> Vec<(String, Value)> {
-    let v: Value = serde_json::from_slice(crate::assets::CATALOG_JSON).unwrap();
-    v.as_array()
-        .unwrap()
-        .iter()
-        .map(|e| (e["id"].as_str().unwrap().to_string(), e.clone()))
+    use crate::assets::{CATALOG_JSON, EXPANDED_JSON};
+    [CATALOG_JSON, EXPANDED_JSON]
+        .into_iter()
+        .flat_map(|data| serde_json::from_slice::<Vec<Value>>(data).expect("embedded catalog"))
+        .map(|e| (e["id"].as_str().unwrap().to_string(), e))
         .collect()
 }
 
 /// Every option, in the order upstream adds them; the ambiguity message lists
 /// its candidates in this order.
-const KNOWN: [&str; 16] = [
+const KNOWN: [&str; 22] = [
     "-h",
     "--help",
     "--example",
@@ -54,6 +61,12 @@ const KNOWN: [&str; 16] = [
     "--scene",
     "--route",
     "--list",
+    "--generate",
+    "--describe",
+    "--find",
+    "--show",
+    "--preset",
+    "--set",
     "--check",
     "--keys",
     "--speed",
@@ -65,12 +78,17 @@ const KNOWN: [&str; 16] = [
     "--out",
 ];
 /// The mutually exclusive group, one of which is required.
-const SOURCES: [&str; 6] = [
+const SOURCES: [&str; 11] = [
     "--example",
     "--input",
     "--scene",
     "--route",
     "--list",
+    "--generate",
+    "--describe",
+    "--find",
+    "--show",
+    "--preset",
     "--check",
 ];
 
@@ -176,7 +194,7 @@ fn py_path(text: &str) -> PathBuf {
 }
 
 /// Parse argv the way argparse would.
-fn parse_args(argv: &[String], examples: &[&str]) -> Result<Parsed, String> {
+fn parse_args(argv: &[String], examples: &[&str], controllers: &[&str]) -> Result<Parsed, String> {
     let mut tokens = Vec::with_capacity(argv.len());
     let mut rest = false;
     for arg in argv {
@@ -231,17 +249,24 @@ fn parse_args(argv: &[String], examples: &[&str]) -> Result<Parsed, String> {
         let int = || {
             py_int(value).ok_or_else(|| format!("argument {flag}: invalid int value: '{value}'"))
         };
-        match flag {
-            "--example" => {
-                if !examples.contains(&value) {
-                    let known: Vec<String> = examples.iter().map(|c| format!("'{c}'")).collect();
-                    return Err(format!(
-                        "argument --example: invalid choice: '{value}' (choose from {})",
-                        known.join(", ")
-                    ));
-                }
-                a.example = Some(value.to_string());
+        let choice = |known: &[&str]| {
+            if known.contains(&value) {
+                return Ok(value.to_string());
             }
+            let known: Vec<String> = known.iter().map(|c| format!("'{c}'")).collect();
+            Err(format!(
+                "argument {flag}: invalid choice: '{value}' (choose from {})",
+                known.join(", ")
+            ))
+        };
+        match flag {
+            "--example" => a.example = Some(choice(examples)?),
+            "--generate" => a.generate = Some(choice(controllers)?),
+            "--describe" => a.describe = Some(choice(controllers)?),
+            "--find" => a.find = Some(value.to_string()),
+            "--show" => a.show = Some(value.to_string()),
+            "--preset" => a.preset = Some(value.to_string()),
+            "--set" => a.set.push(value.to_string()),
             "--input" => a.input = path(),
             "--scene" => a.scene = path(),
             "--route" => a.route = path(),
@@ -290,9 +315,13 @@ fn usage() -> String {
     // COLUMNS is unset and stderr is not a terminal.
     concat!(
         "usage: motion.py [-h]\n",
-        "                 (--example {run,walk,sprint,06-wave,04-shoes,tray-stop,run-hello,raise-cup,offer-left,set-case,forward,back,left,right,open,align,sit,chop-wrist} | --input INPUT | --scene SCENE | --route ROUTE | --list | --check CHECK)\n",
-        "                 [--keys {7,13,21}] [--speed SPEED] [--turn TURN]\n",
-        "                 [--seed SEED] [--seconds SECONDS] [--vrm VRM]\n",
+        "                 [--example {run,walk,sprint,06-wave,04-shoes,tray-stop,run-hello,raise-cup,offer-left,set-cup,forward,back,left,right,open,align,sit,chop-wrist,stairs-flow,sprint-return,vault-dash,push-door,relaxed-shift,stairs-down,ladder-walk,fruit-pass,uneven-steps,sit-walk,rolling-trail,spring-jump,wipe-tray,drawer-reach,give-way,walk-pace,about-face,balance-step,duck-walk,look-back-in,jump-gap,high-seat,sweep,rake,rolling-pin,stir,hand-pump,bank-walk,table-pass,parkour-steps}]\n",
+        "                 [--input INPUT] [--scene SCENE] [--route ROUTE] [--list]\n",
+        "                 [--generate {basket,bucket,crate,labor-EarthBasket,labor-Fixture,labor-TrayExchange,labor-Yardwork,luggage-LuggageSupport,luggageFlow-LuggageSupport,pail-PailBalance,pickup,pickup-run,shovel,stairStudy-StairAngle,stairStudy-StairSingle,stairStudy-StairTurn,suitcase}]\n",
+        "                 [--describe {basket,bucket,crate,labor-EarthBasket,labor-Fixture,labor-TrayExchange,labor-Yardwork,luggage-LuggageSupport,luggageFlow-LuggageSupport,pail-PailBalance,pickup,pickup-run,shovel,stairStudy-StairAngle,stairStudy-StairSingle,stairStudy-StairTurn,suitcase}]\n",
+        "                 [--find TEXT] [--show ID] [--preset ID] [--set NAME=VALUE]\n",
+        "                 [--check CHECK] [--keys {7,13,21}] [--speed SPEED]\n",
+        "                 [--turn TURN] [--seed SEED] [--seconds SECONDS] [--vrm VRM]\n",
         "                 [--avoidance AVOIDANCE] [--out OUT]"
     )
     .to_string()
@@ -339,7 +368,7 @@ pub fn run_cli(argv: &[String]) -> CliOutcome {
     outcome
 }
 
-enum CliError {
+pub(crate) enum CliError {
     Arg(String),
     Uncaught(String),
 }
@@ -413,10 +442,28 @@ fn run_inner(argv: &[String], warnings: &mut Vec<String>) -> Result<String, CliE
     let refuse = |msg: &str| Err(CliError::Arg(msg.into()));
     let cat = catalog();
     let ids: Vec<&str> = cat.iter().map(|(k, _)| k.as_str()).collect();
-    let args = match parse_args(argv, &ids).map_err(CliError::Arg)? {
+    let controllers = presets::controllers();
+    let names: Vec<&str> = controllers.iter().map(String::as_str).collect();
+    let args = match parse_args(argv, &ids, &names).map_err(CliError::Arg)? {
         Parsed::Help => return Ok(usage() + "\n"),
         Parsed::Run(args) => args,
     };
+    if let Some(name) = &args.describe {
+        return Ok(presets::describe(name));
+    }
+    if args.preset.as_ref().is_some_and(|key| key.starts_with('@')) {
+        return refuse("Use --generate for on-demand controllers");
+    }
+    let preset = preset_of(&args, &cat);
+    if !args.set.is_empty() && preset.is_none() && args.generate.is_none() {
+        return refuse("--set needs a preset or a 6.5 example");
+    }
+    if let Some(key) = &args.show {
+        return presets::show(key);
+    }
+    if let Some(text) = &args.find {
+        return presets::find(text);
+    }
     if args.list {
         return Ok(listing(&cat));
     }
@@ -459,6 +506,16 @@ fn run_inner(argv: &[String], warnings: &mut Vec<String>) -> Result<String, CliE
         count("poses"),
         count("inputTicks"),
     ))
+}
+
+/// The preset asked for: `--preset`, or what stands behind a 6.5 example. An
+/// empty name counts as none.
+fn preset_of<'a>(args: &'a Args, cat: &'a [(String, Value)]) -> Option<&'a str> {
+    let named = args.preset.as_deref().filter(|key| !key.is_empty());
+    named.or_else(|| {
+        let id = args.example.as_ref()?;
+        cat.iter().find(|(k, _)| k == id)?.1["preset"].as_str()
+    })
 }
 
 fn listing(cat: &[(String, Value)]) -> String {
@@ -512,7 +569,9 @@ fn render(
         .example
         .as_ref()
         .and_then(|id| cat.iter().find(|(k, _)| k == id));
+    let preset = preset_of(args, cat);
     let solver = match entry {
+        _ if preset.is_some() || args.generate.is_some() => "skill",
         _ if args.route.is_some() => "route",
         Some((_, e)) => e["solver"].as_str().expect("catalog solver"),
         None => "poses",
@@ -526,6 +585,9 @@ fn render(
     }
     if solver != "poses" && args.keys.is_some() {
         return refuse(AjianError::KeysOnNonPoses);
+    }
+    if solver == "skill" {
+        return presets::render(preset, &args.set);
     }
     // Only these two solvers report a refused value as a usage error.
     let usage = |e: AjianError| match e.is_value_error() {
@@ -551,7 +613,12 @@ fn render(
         }
         (Some((_, e)), _) => format::read_bytes(catalog_asset(e))?,
         (None, Some(input)) => read(input)?,
-        (None, None) => unreachable!("one source is required"),
+        // `--preset ""`
+        (None, None) => {
+            return Err(CliError::Uncaught(
+                "TypeError: 'NoneType' object is not subscriptable".into(),
+            ))
+        }
     };
     if solver == "clip" {
         let mut track = track;

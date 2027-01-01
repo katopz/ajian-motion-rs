@@ -4,7 +4,7 @@ This repository is a Rust port of
 [Ajian Motion](https://github.com/Ajian-Motion/ajian-motion) by
 [@ycwdjb599-hub](https://github.com/ycwdjb599-hub) (TY) and contributors; the
 exact commit is in `UPSTREAM`. The original program, its example motions, its
-skeleton and its fitted parameters (`assets/`) are MIT-licensed:
+skeleton, its preset library and its fitted parameters (`assets/`) are MIT-licensed:
 
 > Copyright (c) 2026 Ajian Motion contributors
 

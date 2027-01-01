@@ -38,7 +38,7 @@ RECIPES = [("route", "Route: walk, run, bend, stop", ROUTE), ("scene", "Scene: w
 # The titles are those of `--list`.
 BUNDLED = [
     ("06-wave", "Turn and wave"), ("run-hello", "Wave on a run"), ("04-shoes", "Check a shoe"),
-    ("sit", "Sit down"), ("raise-cup", "From low to high"), ("set-case", "Set it down"),
+    ("sit", "Sit down"), ("raise-cup", "From low to high"), ("set-cup", "Set down a cup"),
     ("tray-stop", "Steady a tray"), ("offer-left", "Offer with a left step"),
     ("chop-wrist", "Quick wrist chops"), ("open", "Turn to look"), ("align", "Turn and align"),
     ("forward", "Step forward"), ("back", "Step back"), ("left", "Step left"), ("right", "Step right"),
@@ -113,7 +113,16 @@ def quantise(poses):
 def prop(entry, step):
     rows = entry["xyz_xyzw"][::step]
     moving = any(row != rows[0] for row in rows)
-    return dict(shape=entry["shape"], size=entry["parameter"], path=rows if moving else rows[:1])
+    size = assembly(entry) if entry["shape"] == "assembly" else entry["parameter"]
+    return dict(shape=entry["shape"], size=size, path=rows if moving else rows[:1])
+
+
+def assembly(entry):
+    """The parts that 6.5 builds things from, as the page's boxes and cylinders, without the floor: it has its own."""
+    assert all(min(row) == 1 for row in entry.get("scale", [])), "the page cannot hide or stretch a prop yet"
+    return [["c" if "profile" in part else "b", part["c"], [side / 2 for side in part["size"]], part["rgb"],
+             part.get("rot", [1, 0, 0, 0, 1, 0, 0, 0, 1])] for part in entry["parts"] if part["c"][1] > -.01
+            or "scale" in entry]
 
 
 def kitchen(setup):

@@ -14,7 +14,9 @@ ORACLE="${AJIAN_ORACLE:-.raw/ajian-motion}"
 VENV="${AJIAN_VENV:-$(dirname "$ORACLE")/ajian-venv}"
 URL=https://github.com/Ajian-Motion/ajian-motion
 # Whatever can change an output byte. The rest is prose, tests and the viewer.
-ENGINE=(motion.py movement runtime model rig.json examples requirements.txt)
+ENGINE=(motion.py movement runtime model rig.json examples requirements.txt skills65/*.json)
+# Upstream's, and not in the port: said on every run, so that "current" never hides it.
+UNPORTED=(skills65/engine skills65/variants skills65/models skills65/solve.py skills65/scenery65.py)
 
 fetch() {
     [ -e "$ORACLE/.git" ] || git clone -q "$URL" "$ORACLE"
@@ -27,6 +29,7 @@ status)
     head="$(git -C "$ORACLE" rev-parse origin/HEAD)"
     if [ "$head" = "$PIN" ]; then
         echo "current: the port is at upstream's head ${PIN:0:7}"
+        echo "not ported: ${UNPORTED[*]}"
         exit 0
     fi
     echo "upstream moved: ${PIN:0:7} -> ${head:0:7}"
@@ -34,6 +37,12 @@ status)
     echo
     echo "engine (port these):"
     git -C "$ORACLE" diff --stat=100 "$PIN" "$head" -- "${ENGINE[@]}"
+    echo
+    echo "not ported, and changed:"
+    git -C "$ORACLE" diff --shortstat "$PIN" "$head" -- "${UNPORTED[@]}"
+    echo
+    echo "elsewhere (a new folder here may be a new engine):"
+    git -C "$ORACLE" diff --dirstat=files,1 "$PIN" "$head"
     echo
     echo "upstream tests and documents (read for intent, new flags, licences):"
     git -C "$ORACLE" diff --stat=100 "$PIN" "$head" -- tests docs learning licenses LICENSE NOTICE.md CHANGELOG.md README.md

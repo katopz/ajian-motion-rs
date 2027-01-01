@@ -1,5 +1,6 @@
 //! The byte contract, pinned: every row of `tests/goldens/` was written by the
-//! original engine at `UPSTREAM` on macOS arm64.
+//! original engine at `UPSTREAM` on macOS arm64. Where a row asks for a
+//! full-body controller, the refusal is the port's own: see `scripts/sweep.py`.
 //!
 //! * `sweep_pins_match`: `sweep.json`, one row per thing the command line does,
 //!   one per port bug ever found and a few hundred random ones, as length +

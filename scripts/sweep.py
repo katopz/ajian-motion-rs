@@ -21,6 +21,9 @@ Lanes:
     route     `--route` recipes, valid and not
     legacy    `format::legacy_gait` against the 6.3.1 `gait()` below, on the
               current movement/ modules (the port's `legacy_gait` example binary)
+    presets   `--find --show --describe`, and `--preset --generate --set` up to
+              where the controller would start
+    expanded  the 30 clips that 6.5 added, through `--check` and `--input`
     args      random command lines: usage errors match in full
     vrm       `--vrm` retargets
 
@@ -42,6 +45,8 @@ worker count. Verdicts:
     huge      a VRM node or a checked pose 1e30 m or more away, or a clip that
               long or short in seconds: the sides meet different infinities, or
               print LAPACK's rounding noise in full
+    unported  a full-body controller: both take the request, the port then says
+              that it lacks the controller, and upstream is stopped there too
     DIFF      different bytes, or only one side refused, or another message
 
 The bytes depend on the numpy/scipy builds and the CPU: pins are for macOS
@@ -56,6 +61,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
+import types
 import warnings
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
@@ -79,8 +85,12 @@ FORMS = "auto point extent palm handle path landmark beat hold".split()
 PURPOSES = "inform quiet reason ask offer contrast correct emphasize repair confirm search".split()
 TOPICS = ["gate", "Gate ", "the  red box", "STRASSE", "Straße", "-", "价格", "Ἀθῆναι", "x" * 48]
 BAD_CUES = ["", " ", "x" * 49, "POINT", "both", None, 0, 1, 1.01, -0.01, [], {}, True, "\u00a0", "ſ"]
-CLIPS = ("run walk sprint 06-wave 04-shoes tray-stop run-hello raise-cup offer-left set-case forward back left right "
+CLIPS = ("run walk sprint 06-wave 04-shoes tray-stop run-hello raise-cup offer-left set-cup forward back left right "
          "open align sit chop-wrist").split()
+EXPANDED = [e["id"] for e in json.loads((ORACLE / "examples/expanded/index.json").read_text("utf8"))]
+LIBRARY = json.loads((ORACLE / "skills65/library.json").read_text("utf8"))
+INPUTS = sorted(json.loads((ORACLE / "skills65/inputs.json").read_text("utf8")))
+UNPORTED = "The full-body controllers of 6.5 are not ported yet. Generate this one with the original motion.py"
 TURNS = [f"turns/{k}-{s}" for k in ("run", "sprint", "walk") for s in ("left", "right")]
 HOSTILE = [None, True, "x", "1", -1, 0, 1e9, 0.0, -0.0, [], {}, 2, 3, 2.0, 1.5, 100, "left", "right", -0.3]
 
@@ -315,13 +325,45 @@ def gait_argv(r):
     return argv
 
 
+SETTINGS = ["hz=30", "hz=60", "seed=7", "speed=x", "hz", "=1", "hz=", "a=NaN", "a=-Infinity", "a=1e999", "a=1e", "a=b=c",
+            "a=01e999", "a=[1]", ""]
+
+
+def preset_argv(r):
+    """Lookups, and generation requests with sound and broken settings."""
+    row = r.choice(LIBRARY)
+    way = r.choice(["find", "find", "show", "describe", "preset", "generate", "example"])
+    if way == "find":
+        words = " ".join(str(v) for v in (*row.values(), *row["family"].values())).split()
+        terms = []
+        for _ in range(r.randint(0, 3)):
+            word = r.choice(words)
+            at = r.randrange(len(word))
+            terms.append(r.choice([str, str.upper, str.lower])(word[at:at + r.randint(1, 8)]))
+        text = r.choice([" ", "  ", "\t"]).join(terms)
+        return [f"--find={text}"]
+    if way == "show":
+        return ["--show", r.choice([row["key"], row["key"], row["key"].lower(), "", "@suitcase"])]
+    if way == "describe":
+        return ["--describe", r.choice([*INPUTS, "", "Suitcase"])]
+    value = {"preset": r.choice([row["key"]] * 4 + ["", "none", "@suitcase"]), "generate": r.choice([*INPUTS, "x"]),
+             "example": r.choice([*EXPANDED, "sit", "run"])}[way]
+    argv = [f"--{way}", value]
+    for _ in range(r.choice([0, 0, 1, 1, 2])):
+        argv += ["--set", r.choice(SETTINGS)]
+    if r.random() < 0.15:
+        argv += r.choice([["--seed", "3"], ["--keys", "7"], ["--speed", "2"], ["--avoidance", "0.5"], ["--list"]])
+    return argv + ["--out", r.choice(["new.json", "new.json", "new.bvh", "new.txt", "in.json"])]
+
+
 def random_argv(r):
     """Mostly refused: flags, abbreviations, `=` forms and odd values."""
-    flags = "--example --input --scene --route --list --check --keys --speed --turn --seed --seconds --vrm " \
+    flags = "--example --input --scene --route --list --generate --describe --find --show --preset --set --check --keys --speed --turn --seed --seconds --vrm " \
             "--avoidance --out".split()
     values = ["sit", "run", "walk", "in.json", "none.json", "7", "14", "2", "2.5", "-1", "-1.5", "-1e5", "1_0", " 3 ",
               "-1 0", "", "-", "x", "nan", "+4", "0x1", "1__0", "_1", "99999999999999999999", "out.bvh", "out.txt", "."]
-    good = {"--example": ["sit", "run", "open"], "--input": ["in.json", "none.json", "."], "--keys": ["7", "13"],
+    good = {"--example": ["sit", "run", "open", "vault-dash"], "--generate": ["bucket"], "--describe": ["crate"],
+            "--find": ["stair"], "--show": ["move/shift"], "--preset": ["move/shift"], "--set": ["hz=30"], "--input": ["in.json", "none.json", "."], "--keys": ["7", "13"],
             "--out": ["new.json", "new.bvh", "in.json", "new.txt", "new"], "--seconds": ["2", "3.5"], "--speed": ["2.5"],
             "--turn": ["30", "-30"], "--seed": ["7", "-7"], "--avoidance": ["0.5", "2"], "--vrm": ["none.vrm"],
             "--scene": ["in.json", "none.json"], "--route": ["in.json", "none.json"], "--check": ["in.json", "none.json"]}
@@ -396,13 +438,21 @@ def make(lane, seed):
         seconds = "-" if r.random() < 0.1 else number(r, *r.choice([(1.5, 3.5), (1.5, 9), (1.4, 9.1)]))
         speed = "-" if r.random() < (0.95 if kind == "sprint" else 0.1) else number(r, lo - 0.02, hi + 0.02)
         return Case([kind, speed, seconds], legacy=True)
+    if lane == "presets":
+        return Case(preset_argv(r), None, {}, out=False)
+    if lane == "expanded":
+        doc = bundled("expanded/" + EXPANDED[seed % len(EXPANDED)])
+        way = seed // len(EXPANDED) % 4
+        if way == 0:
+            return Case([], "--check", doc)
+        return Case(keys, "--input", doc, ".bvh" if way == 1 else ".json")
     if lane == "args":
         doc = r.choice([dict(levels=[[1, 2], [2, 1]]), scene(r), [], 3])
         return Case(random_argv(r), None, doc, out=False)
     raise SystemExit(f"no lane {lane!r}, choose from {', '.join(LANES)}")
 
 
-LANES = "scenes hostile gestures cues tracks check gait route legacy args vrm".split()
+LANES = "scenes hostile gestures cues tracks check gait route legacy presets expanded args vrm".split()
 
 
 def legacy_gait(kind, speed=None, seconds=None):
@@ -513,7 +563,7 @@ def run_case(key):
         why = f"warnings {a.warned} port {b.warned}" if a.warned != b.warned else ""
     elif a.code:
         typed = a.error.startswith("TypeError") and b.error.startswith("TypeError")
-        verdict = "refused" if a.error == b.error else "type" if typed else "DIFF"
+        verdict = "unported" if UNPORTED in a.error and a.error == b.error else "refused" if a.error == b.error else "type" if typed else "DIFF"
         # json.dump dies halfway through the file here.
         if want != got and "Out of range float" not in a.error:
             verdict, why = "DIFF", "files differ"
@@ -597,7 +647,7 @@ BASICS = [
     Case([], "--input", SIGNAL, ".bvh", fixture="input_signal.json"),
     *(Case(["--keys", n], "--input", SIGNAL, fixture="input_signal.json") for n in ("7", "13", "21")),
     Case([], "--input", SPARSE),
-    Case(["--keys", "13"], "--input", bundled("set-case"), clip="set-case"),
+    Case(["--keys", "13"], "--input", bundled("set-cup"), clip="set-cup"),
     Case([], "--scene", dict(label="Hello", seconds=4, events=[
         dict(kind="shift", at=0.2, duration=3.45, side="right", amount=0.025),
         dict(kind="wave", side="right", at=0.55, duration=2.9, cycles=2, size=0.64),
@@ -614,6 +664,12 @@ BASICS = [
     Case([], "--scene", dict(label="Walkway", seconds=5, events=[
         dict(kind="walk", at=0.5, duration=2.4, count=4, stride=0.36, side="left"),
         dict(kind="wave", side="left", at=2.0, duration=2.2, cycles=1.5)])),
+    Case(["--find", "Stair run"], out=False),
+    Case(["--find", "zzz"], out=False),
+    Case(["--show", "stairFlow/ArmDownFree"], out=False),
+    Case(["--describe", "suitcase"], out=False),
+    Case(["--example", "vault-dash"]),
+    Case(["--set", "hz=30", "--example", "sit"]),
     Case([], "--route", json.loads((ORACLE / "docs/day1-route.json").read_text())),
     # Refusals: no output, an existing one, and each kind of bad value.
     Case(["--example", "sit"], out=False),
@@ -766,6 +822,12 @@ def prepare():
     """Workers import motion.py; argparse wraps its usage at COLUMNS."""
     os.environ["COLUMNS"] = "80"
     sys.path.insert(0, str(ORACLE))
+    from movement import presets
+
+    def stop(*_, **__):
+        raise ValueError(UNPORTED)
+
+    presets.subprocess = types.SimpleNamespace(run=stop, PIPE=None)
 
 
 def main():

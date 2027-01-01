@@ -14,6 +14,41 @@ pub fn dumps(v: &Value) -> String {
     out
 }
 
+/// `json.dumps(v, indent=2, ensure_ascii=False)`, for text that needs no
+/// escapes beyond the common ones.
+pub(crate) fn pretty(v: &Value) -> String {
+    fn block(v: &Value, pad: usize, out: &mut String) {
+        let (open, close, len) = match v {
+            Value::Array(items) => ('[', ']', items.len()),
+            Value::Object(map) => ('{', '}', map.len()),
+            Value::String(s) => return out.push_str(&Value::from(s.as_str()).to_string()),
+            _ => return write_value(v, out),
+        };
+        out.push(open);
+        for i in 0..len {
+            out.push_str(if i > 0 { ",\n" } else { "\n" });
+            out.extend(std::iter::repeat_n(' ', pad + 2));
+            match v {
+                Value::Object(map) => {
+                    let (key, item) = map.iter().nth(i).expect("within its length");
+                    out.push_str(&Value::from(key.as_str()).to_string());
+                    out.push_str(": ");
+                    block(item, pad + 2, out);
+                }
+                _ => block(&v[i], pad + 2, out),
+            }
+        }
+        if len > 0 {
+            out.push('\n');
+            out.extend(std::iter::repeat_n(' ', pad));
+        }
+        out.push(close);
+    }
+    let mut out = String::new();
+    block(v, 0, &mut out);
+    out
+}
+
 fn write_value(v: &Value, out: &mut String) {
     match v {
         Value::Null => out.push_str("null"),

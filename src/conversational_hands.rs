@@ -119,7 +119,7 @@ fn is_space(c: char) -> bool {
 }
 
 /// Equal exactly when Python's `casefold` results are equal.
-fn casefold(text: &str) -> String {
+pub(crate) fn casefold(text: &str) -> String {
     text.chars()
         .flat_map(|c| match c {
             'ı' => vec![c],

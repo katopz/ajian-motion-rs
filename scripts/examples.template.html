@@ -145,7 +145,7 @@ for (const [side, colour] of [['left', 1], ['right', 2]]) {
 }
 const LINKS = BONES.map(([a, b, r, s, c]) => [J[a], J[b], r, s, c]);
 
-// ---- props, at upstream's sizes: boxes and cylinders [kind, centre, half size, colour]
+// ---- props, at upstream's sizes: boxes and cylinders [kind, centre, half size, colour, rotation matrix]
 const PROPS = {
   cup: () => [['c', [0, 0, 0], [.036, .054, .036], 3]],
   stand: h => [['c', [0, h - .012, 0], [.104, .012, .104], 4], ['c', [0, h / 2 - .011, 0], [.02, h / 2 - .012, .02], 5],
@@ -157,6 +157,7 @@ const PROPS = {
   tray: () => [['b', [0, 0, 0], [.132, .005, .089], 4], ...[-.128, .128].map(x => ['b', [x, .017, 0], [.004, .017, .089], 5]),
     ...[-.085, .085].map(z => ['b', [0, .01, z], [.124, .01, .004], 5])],
   box: w => [['b', [0, .036, 0], [.085 + w, .051, .075], 4], ['b', [0, .087, 0], [.088 + w, .009, .076], 5]],
+  assembly: parts => parts,
   'table top': s => [['b', [0, 0, 0], s.map(v => v / 2), 4]],
   board: s => [['b', [0, 0, 0], s.map(v => v / 2), 5]],
   cucumber: ([r, half]) => [['c', [0, 0, 0], [r, half, r], 3]],
@@ -321,10 +322,11 @@ const QUAD = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
 function addProp(out, item, phase) {
   const wide = 7, rows = item.path, spot = sample((i, c) => rows[i][c], rows.length, wide, phase, []);
   const q = unit(spot.slice(3));
-  for (const [kind, centre, half, colour] of PROPS[item.shape](item.size)) {
+  for (const [kind, centre, half, colour, rot] of PROPS[item.shape](item.size)) {
+    const own = v => rot ? [0, 3, 6].map(i => dot(rot.slice(i, i + 3), v)) : v;
     const put = (p, n) => {
-      const w = turn(q, p.map((v, i) => v * half[i] + centre[i])), m = turn(q, n);
-      out.push(w[0] + spot[0], w[1] + spot[1], w[2] + spot[2], ...m, ...theme.colours[colour]);
+      const w = turn(q, own(p.map((v, i) => v * half[i])).map((v, i) => v + centre[i])), m = turn(q, own(n));
+      out.push(w[0] + spot[0], w[1] + spot[1], w[2] + spot[2], ...m, ...theme.colours[colour] ?? colour);
     };
     if (kind === 'b') for (const [i, s] of FACES) for (const [u, v] of QUAD) {
       const p = [], n = [0, 0, 0];

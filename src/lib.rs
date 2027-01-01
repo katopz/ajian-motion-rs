@@ -37,6 +37,7 @@ mod motor;
 mod net;
 mod np_tanh;
 mod npz;
+mod presets;
 mod pyfloat;
 mod rebuild;
 mod retarget;

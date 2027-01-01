@@ -5,7 +5,13 @@ procedural human-animation engine by [@ycwdjb599-hub](https://github.com/ycwdjb5
 (TY) and contributors. It writes **the same bytes** as the original
 `motion.py`, without Python, NumPy, SciPy or Node, in a fraction of the time.
 
-Ported release: **6.4.0** (the exact commit is in [`UPSTREAM`](UPSTREAM)).
+Ported release: **6.5.0, without its full-body controllers** (the exact commit is
+in [`UPSTREAM`](UPSTREAM)). Everything that 6.4 did is here and unchanged, and so
+are the lookups of 6.5: `--find`, `--show`, `--describe`. `--preset`, `--generate`
+and examples 36 to 65 (stairs, vaults, ladders, doors, picking things up) need
+41,000 lines of Python that are not ported yet, and refuse by saying so. Their
+finished clips, upstream's `Motions/JSON`, work with `--check`, and from Rust with
+`Motion::from_clip`.
 
 ```sh
 cargo install --git https://github.com/katopz/ajian-motion-rs
@@ -65,32 +71,34 @@ It needs WebAssembly SIMD, which every current browser has.
 
 ## How the port is checked
 
-* `cargo test` replays 270-odd pinned cases: every bundled example, scenes,
+* `cargo test` replays 278 pinned cases: every bundled example, scenes,
   routes, reconstructions, checks, refusals, and one case per bug ever found.
 * `scripts/sweep.py` runs random input through both engines and compares output
-  bytes, printed text, warnings, exit codes and error messages, in eleven lanes.
+  bytes, printed text, warnings, exit codes and error messages, in thirteen lanes.
 * `node wasm/check.mjs` compares the browser build with the native one. In 600
   random cases every gait and route had the same bytes, and scenes the same
   numbers, half of them with a `-0.0` for a `0.0` or the reverse.
 
-The last full run, seeds 40000 to 41000 of every lane (11,000 cases) against
-6.4.0, found no difference beyond the classes named below:
+The last full run, seeds 41000 to 42000 of every lane (13,000 cases) against
+6.5.0, found no difference beyond the classes named below:
 
-| lane | input | identical | refused by both | zero signs | VRM rounding |
-|---|---|---:|---:|---:|---:|
-| gait | `--example` with speed, length, turn, seed | 854 | 146 | | |
-| route | `--route` recipes, a third damaged | 474 | 526 | | |
-| legacy | the 6.3 gait engine | 955 | 45 | | |
-| scenes | `--scene` | 879 | 93 | 28 | |
-| gestures | scenes with hand cues | 943 | 57 | | |
-| hostile | damaged scenes | 105 | 892 | 3 | |
-| cues | damaged hand cues | 40 | 960 | | |
-| tracks | `--input` clips, most damaged | 227 | 773 | | |
-| check | `--check` | 852 | 147 | | |
-| args | random command lines | 39 | 961 | | |
-| vrm | `--vrm` on generated models | 369 | 231 | | 396 |
+| lane | input | identical | refused by both | not ported | zero signs | VRM rounding |
+|---|---|---:|---:|---:|---:|---:|
+| gait | `--example` with speed, length, turn, seed | 867 | 133 | | | |
+| route | `--route` recipes, a third damaged | 489 | 511 | | | |
+| legacy | the 6.3 gait engine | 951 | 49 | | | |
+| scenes | `--scene` | 866 | 101 | | 33 | |
+| gestures | scenes with hand cues | 947 | 52 | | 1 | |
+| hostile | damaged scenes | 114 | 885 | | 1 | |
+| cues | damaged hand cues | 39 | 961 | | | |
+| tracks | `--input` clips, most damaged | 245 | 755 | | | |
+| check | `--check` | 863 | 136 | | | |
+| presets | `--find`, `--show`, `--describe`, `--preset`, `--generate` | 386 | 508 | 106 | | |
+| expanded | the 30 new clips, through `--check` and `--input` | 394 | 606 | | | |
+| args | random command lines | 63 | 934 | 3 | | |
+| vrm | `--vrm` on generated models | 366 | 229 | | | 399 |
 
-One `check` and four `vrm` cases are left out: they hold values beyond 1e30, where
+One `check` and six `vrm` cases are left out: they hold values beyond 1e30, where
 both engines report nonsense, but not the same nonsense.
 
 The bytes depend on the original's NumPy and SciPy builds. The reference is

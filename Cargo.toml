@@ -1,6 +1,6 @@
 [package]
 name = "ajian-motion"
-version = "6.4.0"
+version = "6.5.0"
 edition = "2021"
 description = "Rust port of Ajian Motion: procedural walk, run, sprint, routes, gestures and scenes, byte-identical to the original engine"
 license = "MIT"

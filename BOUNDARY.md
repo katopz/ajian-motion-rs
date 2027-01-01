@@ -36,3 +36,7 @@ parity tests. Neither is required by the native executable.
 Keep JSON key order, number formatting, refusal messages and exit codes under
 test. See the [comparison results](README.md#how-the-port-is-checked) for
 known differences and [release notes](.docs/001_release_scope.md) for scope.
+
+## Drift ledger
+
+None.

@@ -108,3 +108,11 @@ Release tests passed for the interaction build (79 library and seven
 integration tests), the separate upstream clip check, and the pickup
 and default libraries (76 and 42 tests). All three builds passed strict
 all-target Clippy.
+
+## Python tool encoding
+
+Commit `525e1ab` makes text files, command output and child Python streams
+use UTF-8. Three comparison tests passed with an ASCII locale and Python
+UTF-8 mode disabled. Release tests passed before and after the change
+with default and all features. The separate upstream clip test passed
+against the revision in `UPSTREAM`.

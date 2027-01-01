@@ -87,7 +87,7 @@ def main():
     different = []
     with tempfile.TemporaryDirectory(prefix="ajian_bench_") as tmp:
         os.chdir(tmp)
-        Path("scene.json").write_text(json.dumps(SCENE))
+        Path("scene.json").write_text(json.dumps(SCENE), encoding="utf-8")
         serial = iter(range(10**6))
 
         def spawn(command, argv, writes, said):
@@ -124,4 +124,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()

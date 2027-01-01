@@ -199,7 +199,7 @@ def mutate(r, doc):
 
 
 def bundled(name):
-    return json.loads((ORACLE / f"examples/{name}.json").read_text())
+    return json.loads((ORACLE / f"examples/{name}.json").read_text(encoding="utf-8"))
 
 
 def track(r):
@@ -518,7 +518,7 @@ def upstream(argv, legacy=False):
             if legacy:
                 kind, *numbers, path = argv
                 clip = legacy_gait(kind, *(None if v == "-" else float(v) for v in numbers))
-                Path(path).write_text(json.dumps(clip, allow_nan=False, separators=(",", ":")))
+                Path(path).write_text(json.dumps(clip, allow_nan=False, separators=(",", ":")), encoding="utf-8")
             else:
                 sys.argv = ["motion.py", *argv]
                 motion.main()
@@ -553,7 +553,7 @@ def run_side(side, root, c):
     """One side in its own directory, where both see the same relative paths."""
     root.mkdir()
     if c.doc is not None or c.flag:
-        (root / "in.json").write_text(json.dumps(c.doc))
+        (root / "in.json").write_text(json.dumps(c.doc), encoding="utf-8")
     argv = [*([c.flag, "in.json"] if c.flag else []), *c.argv]
     if c.legacy:
         argv.append("out.json")
@@ -630,7 +630,7 @@ def fnv1a(data):
 
 
 # Each of these caught a port bug the captures did not; they pin as fixed:0, fixed:1, ...
-SIGNAL = json.loads((GOLDENS / "input_signal.json").read_text())
+SIGNAL = json.loads((GOLDENS / "input_signal.json").read_text(encoding="utf-8"))
 SPARSE = dict(duration=2, grid=[0, 10, 20, 30, 40], poses=SIGNAL["poses"][::10])
 BAD_GRID = dict(duration=2, grid=[0, 5, 5, 6, 40], poses=[[0.0] * 3] * 5)
 REGRESSIONS = [
@@ -685,7 +685,7 @@ BASICS = [
     Case(["--describe", "suitcase"], out=False),
     Case(["--example", "vault-dash"]),
     Case(["--set", "hz=30", "--example", "sit"]),
-    Case([], "--route", json.loads((ORACLE / "docs/day1-route.json").read_text())),
+    Case([], "--route", json.loads((ORACLE / "docs/day1-route.json").read_text(encoding="utf-8"))),
     # Refusals: no output, an existing one, and each kind of bad value.
     Case(["--example", "sit"], out=False),
     Case(["--example", "sit", "--out", "in.json"], None, {}, out=False),
@@ -779,12 +779,12 @@ def run_vrm(seed):
         tmp = Path(tmp)
         (tmp / "m.vrm").write_bytes(model)
         if doc:
-            (tmp / "in.json").write_text(json.dumps(doc))
+            (tmp / "in.json").write_text(json.dumps(doc), encoding="utf-8")
             argv[:2] = ["--scene", str(tmp / "in.json")]
         argv += ["--vrm", str(tmp / "m.vrm"), "--out"]
         done = upstream([*argv, str(tmp / "a.npz")])
         code, line = done.code, last_line(done.error)
-        q = subprocess.run([BIN, *argv, str(tmp / "b.npz")], capture_output=True, text=True)
+        q = subprocess.run([BIN, *argv, str(tmp / "b.npz")], capture_output=True, text=True, encoding="utf-8")
         got, said = q.returncode, last_line(q.stderr)
         worst = 0.0
         if code == got == 0:
@@ -957,7 +957,8 @@ def main():
     if len(sys.argv) in (2, 3) and sys.argv[1] in families:
         lane = sys.argv[1]
         if len(sys.argv) == 2:
-            runs = [subprocess.run([sys.executable, __file__, lane, family])
+            runs = [subprocess.run([sys.executable, __file__, lane, family],
+                                   env={**os.environ, "PYTHONIOENCODING": "utf-8"})
                     for family in families[lane]]
             sys.exit(int(any(run.returncode for run in runs)))
         if sys.argv[2] in families[lane]:
@@ -974,11 +975,11 @@ def main():
     with ProcessPoolExecutor(int(os.environ.get("AJIAN_JOBS", 12)), initializer=prepare) as pool:
         if sys.argv[1] == "--pin":
             rows = [r for r in pool.map(pin_case, PINNED) if len(json.dumps(r)) < 4000 or r["case"].startswith("basic:")]
-            PINS.write_text("[\n" + ",\n".join(json.dumps(r) for r in rows) + "\n]\n")
+            PINS.write_text("[\n" + ",\n".join(json.dumps(r) for r in rows) + "\n]\n", encoding="utf-8")
             print(len(rows), "cases pinned,", PINS.stat().st_size, "bytes")
             from movement.format import fit_dense
             card = json.dumps(fit_dense(SIGNAL), allow_nan=False, separators=(",", ":"))
-            (GOLDENS / "fitdense_signal.json").write_text(card)
+            (GOLDENS / "fitdense_signal.json").write_text(card, encoding="utf-8")
             return
         lanes = sys.argv[1].split(",") if len(sys.argv) == 4 else LANES
         if unknown := set(lanes) - set(LANES):
@@ -998,4 +999,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()

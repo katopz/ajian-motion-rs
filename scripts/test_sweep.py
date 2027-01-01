@@ -1,5 +1,6 @@
 """Scope of the signed-zero comparison for moving pickups."""
 import json
+import sys
 import unittest
 
 from sweep import pickup_bytes, pose_bytes
@@ -36,4 +37,7 @@ class PickupComparison(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     unittest.main()

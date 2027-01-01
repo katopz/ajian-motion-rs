@@ -26,33 +26,33 @@ use std::f64::consts::PI;
 use thorax::{pelvis, thorax};
 use transfer::transfer_leg;
 
-type Keys = (Vec<[f64; 2]>, Vec<[f64; 2]>);
+pub(super) type Keys = (Vec<[f64; 2]>, Vec<[f64; 2]>);
 
 #[derive(serde::Deserialize, Default, Clone)]
-struct Jump {
-    action: String,
-    height: f64,
-    drop: f64,
-    speed: f64,
-    exit_speed: f64,
-    advance: f64,
-    stride: f64,
-    before: f64,
-    after: f64,
-    stance: f64,
-    stagger: f64,
-    arm: f64,
-    style: String,
-    energy: f64,
-    heading: f64,
-    left: bool,
-    life: f64,
-    seed: u64,
-    hz: f64,
+pub(super) struct Jump {
+    pub(super) action: String,
+    pub(super) height: f64,
+    pub(super) drop: f64,
+    pub(super) speed: f64,
+    pub(super) exit_speed: f64,
+    pub(super) advance: f64,
+    pub(super) stride: f64,
+    pub(super) before: f64,
+    pub(super) after: f64,
+    pub(super) stance: f64,
+    pub(super) stagger: f64,
+    pub(super) arm: f64,
+    pub(super) style: String,
+    pub(super) energy: f64,
+    pub(super) heading: f64,
+    pub(super) left: bool,
+    pub(super) life: f64,
+    pub(super) seed: u64,
+    pub(super) hz: f64,
     #[serde(skip)]
-    approach_keys: Keys,
+    pub(super) approach_keys: Keys,
     #[serde(skip)]
-    depart_keys: Keys,
+    pub(super) depart_keys: Keys,
 }
 
 struct Air {
@@ -139,7 +139,7 @@ fn orient_world(rows: &mut [Col], angle: f64) {
     rows.clone_from_slice(&action::from_world(&root, &r))
 }
 
-fn timebase(p: &Jump, flight: f64) -> (Col, f64, usize, usize) {
+pub(super) fn timebase(p: &Jump, flight: f64) -> (Col, f64, usize, usize) {
     let [i, n, end] = [p.before, flight, p.after].map(|v| (v * p.hz).round_ties_even() as usize);
     (
         (0..=i + n + end)
@@ -151,7 +151,7 @@ fn timebase(p: &Jump, flight: f64) -> (Col, f64, usize, usize) {
     )
 }
 
-fn hermite(t: &[f64], x: &[f64], y: &[f64], d: &[f64]) -> Col {
+pub(super) fn hermite(t: &[f64], x: &[f64], y: &[f64], d: &[f64]) -> Col {
     t.iter()
         .map(|&v| {
             let j = x.partition_point(|&k| k <= v).clamp(1, x.len() - 1);
@@ -229,7 +229,7 @@ fn landing(speed: f64, fall: f64) -> std::collections::HashMap<String, f64> {
         .collect()
 }
 
-fn runner(
+pub(super) fn runner(
     p: &Jump,
     t: &[f64],
     frame: usize,
@@ -473,3 +473,7 @@ pub(super) fn ladder_props(
     }
     props(parts)
 }
+
+#[cfg(feature = "skills-traversal")]
+#[path = "skill_flight.rs"]
+pub(super) mod flight;

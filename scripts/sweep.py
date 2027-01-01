@@ -12,6 +12,8 @@ refusals.
     .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
     cargo build --release --features skills-air
     .raw/ajian-venv/bin/python scripts/sweep.py air      # climb, jump and cross
+    cargo build --release --features skills-traversal
+    .raw/ajian-venv/bin/python scripts/sweep.py traversal  # vault, flight, wallLand and absorb
     cargo build --release --features skills-steps
     .raw/ajian-venv/bin/python scripts/sweep.py steps    # seven stair presets
     cargo build --release --bins --examples
@@ -857,7 +859,7 @@ def skills(family):
     import solve
 
     keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
-    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2, "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 3, "jump": 3, "cross": 3}[family]
+    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2, "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 3, "jump": 3, "cross": 3, "vault": 3, "flight": 15, "wallLand": 2, "absorb": 1}[family]
     if len(keys) != count:
         sys.exit(f"expected {count} {family} presets, found {len(keys)}")
     exact = matched = 0
@@ -886,7 +888,8 @@ def main():
     if sys.argv[1:] == ["skills"]:
         sys.exit(skills("move"))
     # Upstream installs family-specific modules under identical names.
-    families = {"air": ("climb", "jump", "cross"),
+    families = {"traversal": ("vault", "flight", "wallLand", "absorb"),
+                "air": ("climb", "jump", "cross"),
                 "steps": ("stairFlow", "quickSteps", "sprintSteps"),
                 "actions": ("cover", "balance", "regain")}
     if len(sys.argv) in (2, 3) and sys.argv[1] in families:

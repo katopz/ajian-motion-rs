@@ -26,6 +26,8 @@ mod skill_exit;
 mod skill_hike;
 #[cfg(feature = "skills-air")]
 mod skill_ladder;
+#[cfg(feature = "skills-traversal")]
+mod skill_landing;
 #[cfg(feature = "skills-move")]
 mod skill_route;
 #[cfg(feature = "skills-move")]
@@ -425,3 +427,8 @@ mod skill_low;
 mod skill_misstep;
 #[cfg(feature = "skills-actions")]
 mod skill_recover;
+
+#[cfg(feature = "skills-traversal")]
+mod skill_rail;
+#[cfg(feature = "skills-traversal")]
+mod skill_vault;

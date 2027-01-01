@@ -84,6 +84,12 @@ fn move_table(name: &str) -> Option<&'static Group> {
         }};
     }
     Some(match name {
+        #[cfg(feature = "skills-traversal")]
+        "support" => table!("S3/support"),
+        #[cfg(feature = "skills-traversal")]
+        "replant" => table!("Settle/replant"),
+        #[cfg(feature = "skills-traversal")]
+        "swing" => table!("Settle/swing"),
         #[cfg(feature = "skills-air")]
         "launch" => table!("S1/launch"),
         #[cfg(feature = "skills-air")]

@@ -82,7 +82,7 @@ pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
     }
     if stand {
         if transfer > 0. {
-            carry(&mut rows, &a, catch, hz, right, transfer);
+            carry(&mut rows, &a.t, &a.q.path, catch, hz, right, transfer);
             normalize(&mut rows)?;
         }
         let rapid = ease(get("speed", 1.58), 1.69, 3.01);
@@ -106,7 +106,7 @@ pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
     })
 }
 
-fn slot(j: usize) -> usize {
+pub(in crate::stride) fn slot(j: usize) -> usize {
     3 + 4 * body()
         .ids
         .iter()
@@ -298,7 +298,7 @@ fn align_arm(
     }
 }
 
-fn reserve(rows: &mut [Col], hz: f64, active: impl Fn(usize) -> f64) {
+pub(in crate::stride) fn reserve(rows: &mut [Col], hz: f64, active: impl Fn(usize) -> f64) {
     let (p, r) = fk(rows);
     let lateral: Vec<_> = p
         .iter()
@@ -341,15 +341,22 @@ fn reserve(rows: &mut [Col], hz: f64, active: impl Fn(usize) -> f64) {
     }
 }
 
-fn carry(rows: &mut [Col], a: &Trip, catch: f64, hz: f64, right: bool, gain: f64) {
-    let t = &a.t;
+pub(in crate::stride) fn carry(
+    rows: &mut [Col],
+    t: &[f64],
+    path: &[Vec3],
+    catch: f64,
+    hz: f64,
+    right: bool,
+    gain: f64,
+) {
     let gate: Col = t
         .iter()
         .map(|u| smoother(u - catch, -0.397, -0.145) * (1. - smoother(u - catch, 0.246, 0.548)))
         .collect();
     let residual: Vec<_> = rows
         .iter()
-        .zip(&a.q.path)
+        .zip(path)
         .map(|(row, &path)| {
             let mut p = path;
             if right {

@@ -51,6 +51,16 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         events,
         props,
     } = match mode {
+        #[cfg(feature = "skills-traversal")]
+        "StepClear" => super::skill_landing::step_clear(cfg)?,
+        #[cfg(feature = "skills-traversal")]
+        "PressAndSettle" | "TimeToLand" => super::skill_landing::land(cfg)?,
+        #[cfg(feature = "skills-traversal")]
+        "Vault" => super::skill_vault::solve(cfg)?,
+        #[cfg(feature = "skills-traversal")]
+        "Rail" => super::skill_rail::solve(cfg)?,
+        #[cfg(feature = "skills-traversal")]
+        "Leap" | "StepOff" => super::skill_air::flight::solve(mode, cfg)?,
         #[cfg(feature = "skills-air")]
         "Ladder" => super::skill_ladder::solve(cfg)?,
         #[cfg(feature = "skills-air")]
@@ -289,6 +299,36 @@ mod tests {
                     "{key}"
                 );
                 assert!(!clip.extras.props.is_empty(), "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn traversal_presets_follow_the_feature_and_keep_contact_cues() {
+        for (key, frames, events) in [
+            ("vault/QuickRail", 220, 0),
+            ("flight/AirFree", 245, 4),
+            ("flight/EdgeHigh", 223, 4),
+            ("flight/RailSwap", 240, 6),
+            ("wallLand/QuickLight14", 268, 5),
+            ("wallLand/StopSoft14", 280, 6),
+            ("absorb/PressDrop14", 384, 6),
+        ] {
+            let generated = generate_move(key);
+            if cfg!(feature = "skills-traversal") {
+                let clip = generated.unwrap_or_else(|e| panic!("{key}: {e}"));
+                assert_eq!(clip.motion.frames(), frames, "{key}");
+                assert_eq!(clip.extras.events.len(), events, "{key}");
+                if key == "absorb/PressDrop14" {
+                    assert_eq!(clip.extras.events[5].seconds(), 4.398063507650046);
+                }
+                assert_eq!(
+                    !clip.extras.props.is_empty(),
+                    key != "wallLand/QuickLight14",
+                    "{key}"
+                );
+            } else {
+                assert!(generated.is_err(), "{key}");
             }
         }
     }

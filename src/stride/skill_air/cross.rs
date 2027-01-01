@@ -11,29 +11,33 @@ use crate::stride::{
 use crate::{linalg::mv, rng::Generator};
 use serde_json::{json, Value};
 
-struct Crossing {
-    bar: bool,
-    left: bool,
-    seed: u64,
-    hz: f64,
-    width: f64,
-    drop: f64,
-    high: f64,
-    speed: f64,
-    exit_speed: f64,
-    angle: f64,
-    approach: f64,
-    departure: f64,
-    run_up: f64,
-    before: f64,
-    after: f64,
-    life: f64,
-    energy: f64,
-    arm: f64,
+pub(super) struct Crossing {
+    pub(super) bar: bool,
+    pub(super) left: bool,
+    pub(super) seed: u64,
+    pub(super) hz: f64,
+    pub(super) width: f64,
+    pub(super) drop: f64,
+    pub(super) high: f64,
+    pub(super) speed: f64,
+    pub(super) exit_speed: f64,
+    pub(super) angle: f64,
+    pub(super) approach: f64,
+    pub(super) departure: f64,
+    pub(super) run_up: f64,
+    pub(super) before: f64,
+    pub(super) after: f64,
+    pub(super) life: f64,
+    pub(super) energy: f64,
+    pub(super) arm: f64,
 }
 
 impl Crossing {
-    fn read(cfg: &Value) -> Self {
+    pub(super) fn read(cfg: &Value) -> Self {
+        Self::parameters(cfg, false)
+    }
+
+    pub(super) fn parameters(cfg: &Value, step_off: bool) -> Self {
         // Only the built-in preset catalog reaches this entry point.
         let f = |k: &str| cfg[k].as_f64().expect("crossing parameter");
         Self {
@@ -41,15 +45,15 @@ impl Crossing {
             left: cfg["left"] == true,
             seed: cfg["seed"].as_u64().expect("crossing seed"),
             hz: f("hz"),
-            width: f("width"),
+            width: if step_off { 0. } else { f("width") },
             drop: f("drop"),
-            high: f("high"),
+            high: if step_off { 0. } else { f("high") },
             speed: f("speed"),
             exit_speed: f("exit_speed"),
             angle: f("angle"),
             approach: f("approach"),
             departure: f("departure"),
-            run_up: f("run_up"),
+            run_up: if step_off { 0. } else { f("run_up") },
             before: f("before"),
             after: f("after"),
             life: f("life"),
@@ -57,7 +61,7 @@ impl Crossing {
             arm: f("arm"),
         }
     }
-    fn sign(&self) -> f64 {
+    pub(super) fn sign(&self) -> f64 {
         if self.left {
             -1.
         } else {
@@ -65,7 +69,7 @@ impl Crossing {
         }
     }
 
-    fn flight_plan(&self) -> Result<(Jump, f64), AjianError> {
+    pub(super) fn flight_plan(&self) -> Result<(Jump, f64), AjianError> {
         let raw = group("clear");
         let w = self.width / (self.angle * RAD).cos();
         let v = self.speed;
@@ -156,7 +160,7 @@ impl Crossing {
         Ok((p, light))
     }
 
-    fn full_stage(&self, rows: &[Col]) -> Value {
+    pub(super) fn full_stage(&self, rows: &[Col]) -> Value {
         let lo = rows[0][2] - 1.7;
         let hi = rows[rows.len() - 1][2] + 1.8;
         let width = (rows.iter().map(|r| r[0].abs()).fold(0., f64::max) * 2. + 1.68).max(2.82);
@@ -221,7 +225,7 @@ impl Crossing {
         }
     }
 
-    fn assign_motion(&self, a: &mut Air, light: f64) {
+    pub(super) fn assign_motion(&self, a: &mut Air, light: f64) {
         if light > 0. {
             light_phase(a, light, self.life, self.seed);
         }

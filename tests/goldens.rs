@@ -230,6 +230,24 @@ fn replay(dir: &Path, row: &Value) -> Outcome {
 fn sweep_pins_match() {
     let mut g = Gate::new("sweep");
     let rows = fixture_json("sweep.json");
+    // Default builds still refuse this controller. The feature build must
+    // reproduce the live upstream example, including its CLI report.
+    #[cfg(feature = "skills-traversal")]
+    let rows = {
+        let mut rows = rows;
+        let vault = rows
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["argv"] == serde_json::json!(["--example", "vault-dash"]))
+            .expect("vault-dash pin");
+        vault["code"] = 0.into();
+        vault["stdout"] = "skills-6.5 243 frames, 0 key poses\n".into();
+        vault["unsigned_pose_zeros"] = true.into();
+        vault["len"] = 468076.into();
+        vault["fnv1a"] = "b2a2c8df30b8d641".into();
+        rows
+    };
     let rows = rows.as_array().expect("rows");
     let slots: Vec<OnceLock<Outcome>> = rows.iter().map(|_| OnceLock::new()).collect();
     let next = AtomicUsize::new(0);
@@ -255,9 +273,17 @@ fn sweep_pins_match() {
             Err(format!("warned {:?}, want {warned:?}", got.warned))
         } else if got.code == 0 {
             let text = row["stdout"].as_str().unwrap_or(&got.stdout);
-            let files = match row["unsigned_zeros"] == true {
-                true => unsigned_zeros(&got.files),
-                false => got.files,
+            let files = if row["unsigned_pose_zeros"] == true {
+                // Preserve the exact signs in settings, event times and props.
+                let text = std::str::from_utf8(&got.files).expect("UTF-8 clip");
+                let start = text.find(r#""poses":["#).expect("poses");
+                let end = text.find(r#"],"controller":"#).expect("controller");
+                let poses = unsigned_zeros(&got.files[start..=end]);
+                [&got.files[..start], &poses, &got.files[end + 1..]].concat()
+            } else if row["unsigned_zeros"] == true {
+                unsigned_zeros(&got.files)
+            } else {
+                got.files
             };
             let same = row["len"] == files.len() && row["fnv1a"] == fnv1a(&files);
             same.then_some(())

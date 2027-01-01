@@ -1,6 +1,6 @@
 //! Balance responses from a standing stance or a moving gait.
-mod brake;
-mod directed;
+pub(super) mod brake;
+pub(super) mod directed;
 use super::{
     action::*,
     feet::rocker,

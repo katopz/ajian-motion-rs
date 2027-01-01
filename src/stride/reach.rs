@@ -204,6 +204,15 @@ pub(crate) fn contact_with_limits(
     }
 }
 
+#[cfg(feature = "skills-traversal")]
+pub(crate) fn center_shift(s: f64, hand: &Mat3, part: f64, pad: f64) -> Vec3 {
+    let local = palm(s);
+    mv(
+        hand,
+        add(scale(local.mid, part), scale(tr(&local.frame)[2], pad)),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

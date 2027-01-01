@@ -11,7 +11,11 @@ are the lookups of 6.5: `--find`, `--show`, `--describe`. `--preset`, `--generat
 and examples 36 to 65 (stairs, vaults, ladders, doors, picking things up) need
 41,000 lines of Python that are not ported yet, and refuse by saying so. Their
 finished clips, upstream's `Motions/JSON`, work with `--check`, and from Rust with
-`Motion::from_clip`.
+`Motion::from_clip`. To read events and props independently, pass the same
+JSON value to `ajian_motion::motion::ClipExtras::from_clip`. Named events keep
+their original text. Both named events and bare timestamps expose `seconds()`.
+Sample each prop on its own track. A static wall may have just two poses
+even when the body has hundreds.
 
 ```sh
 cargo install --git https://github.com/katopz/ajian-motion-rs

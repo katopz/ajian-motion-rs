@@ -44,3 +44,139 @@ impl Motion {
         self.root.len()
     }
 }
+
+/// Optional channels in a finished clip, independent of the body poses.
+/// Track names retain their original spelling and order.
+#[derive(Debug, Default)]
+pub struct ClipExtras {
+    pub events: Vec<ClipEvent>,
+    pub props: Vec<PropTrack>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(untagged)]
+pub enum ClipEvent {
+    Named(String, f64),
+    Time(f64),
+}
+
+impl ClipEvent {
+    pub fn seconds(&self) -> f64 {
+        match self {
+            Self::Named(_, t) | Self::Time(t) => *t,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct PropTrack {
+    pub name: String,
+    /// Translation in metres followed by an XYZW quaternion. Static
+    /// scenery can have just two samples even for a long body clip.
+    pub xyz_xyzw: Vec<[f64; 7]>,
+    pub scale: Option<Vec<[f64; 3]>>,
+    pub geometry: PropGeometry,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "shape", rename_all = "lowercase")]
+pub enum PropGeometry {
+    Assembly { parts: Vec<PropPart> },
+    Relief { grid: ReliefGrid },
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct PropPart {
+    #[serde(rename = "c")]
+    pub center: [f64; 3],
+    pub size: [f64; 3],
+    pub rgb: [f64; 3],
+    pub rot: Option<[f64; 9]>,
+    pub turn: Option<f64>,
+    pub facets: Option<usize>,
+    pub profile: Option<Vec<ProfilePoint>>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(untagged)]
+pub enum ProfilePoint {
+    Pair([f64; 2]),
+    Colored(f64, f64, [f64; 3]),
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ReliefGrid {
+    pub name: String,
+    pub x0: f64,
+    pub z0: f64,
+    pub dx: f64,
+    pub dz: f64,
+    pub nx: usize,
+    pub nz: usize,
+    pub heights: Vec<f64>,
+}
+
+impl ClipExtras {
+    /// Read optional channels without decoding the 207-value pose rows.
+    /// Earlier clips with no such channels return empty collections.
+    pub fn from_clip(clip: &Value) -> Result<Self, AjianError> {
+        use serde::Deserialize;
+        let obj = clip.as_object().ok_or(AjianError::WrongType("a clip"))?;
+        let events = match obj.get("events") {
+            None => Vec::new(),
+            Some(Value::Object(map)) if map.is_empty() => Vec::new(),
+            Some(rows) => Vec::<ClipEvent>::deserialize(rows)
+                .map_err(|e| AjianError::Json(format!("events: {e}")))?,
+        };
+        let mut props = Vec::new();
+        if let Some(rows) = obj.get("props") {
+            let tracks = rows
+                .as_object()
+                .ok_or(AjianError::WrongType("named props"))?;
+            props.reserve(tracks.len());
+            for (name, row) in tracks {
+                props.push(
+                    PropTrack::read(name, row)
+                        .map_err(|e| AjianError::Json(format!("props.{name}: {e}")))?,
+                );
+            }
+        }
+        Ok(Self { events, props })
+    }
+}
+
+impl PropTrack {
+    fn read(name: &str, row: &Value) -> Result<Self, AjianError> {
+        use serde::Deserialize;
+        #[derive(Deserialize)]
+        struct Samples {
+            xyz_xyzw: Vec<[f64; 7]>,
+            scale: Option<Vec<[f64; 3]>>,
+        }
+        let Samples { xyz_xyzw, scale } =
+            Samples::deserialize(row).map_err(|e| AjianError::Json(e.to_string()))?;
+        if xyz_xyzw.is_empty() || scale.as_ref().is_some_and(|s| s.len() != xyz_xyzw.len()) {
+            return Err(AjianError::WrongType(
+                "a nonempty track with matching scale samples",
+            ));
+        }
+        let geometry =
+            PropGeometry::deserialize(row).map_err(|e| AjianError::Json(e.to_string()))?;
+        if let PropGeometry::Relief { grid } = &geometry {
+            let vertices = grid
+                .nx
+                .checked_add(1)
+                .zip(grid.nz.checked_add(1))
+                .and_then(|(x, z)| x.checked_mul(z));
+            if vertices != Some(grid.heights.len()) {
+                return Err(AjianError::WrongType("one height per relief grid vertex"));
+            }
+        }
+        Ok(Self {
+            name: name.to_owned(),
+            xyz_xyzw,
+            scale,
+            geometry,
+        })
+    }
+}

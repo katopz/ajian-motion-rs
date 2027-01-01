@@ -9,6 +9,7 @@ keywords = ["animation", "procedural", "motion", "gait", "bvh"]
 
 [dependencies]
 # Key order and exact float parsing are part of the byte contract.
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 thiserror = "2"
 

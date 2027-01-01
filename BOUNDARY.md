@@ -20,6 +20,7 @@ be read and checked.
 
 | Crate | Location | Used by |
 |---|---|---|
+| `serde` | crates.io | Typed reads of events, props and scenery from finished clips |
 | `serde_json` | crates.io | Native library and browser adapter, with `preserve_order` and `float_roundtrip` |
 | `thiserror` | crates.io | Native library |
 | `ajian-motion` | `..` relative to `wasm/Cargo.toml` | Browser adapter |

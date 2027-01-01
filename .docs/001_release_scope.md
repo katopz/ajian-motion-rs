@@ -11,6 +11,7 @@
 | `5bcb597` | Opt-in `skills-actions` adds cover, balance and directed recovery | [Action comparison](../scripts/sweep.py) |
 | `848890d` | Opt-in `skills-steps` adds straight stairs, switchbacks and corner landings | [Stair comparison](../scripts/sweep.py) |
 | `c1994ed` | Opt-in `skills-air` adds ladder climbing, jumps and crossings | [Air comparison](../scripts/sweep.py) |
+| `2e18ef4` | Opt-in `skills-traversal` adds vaults, flight and landing control | [Traversal comparison](../scripts/sweep.py) |
 
 With the pinned checkout in `.raw/ajian-motion`, run
 `cargo test --test clip_extras -- --include-ignored`. All 200 finished clips
@@ -22,7 +23,7 @@ The 6.5.0 catalog supports `--find`, `--show` and `--describe`. With
 built-in key. The `skills-actions` feature includes movement and adds
 17 presets with the same interface. The `skills-steps` feature includes both
 and adds seven presets with timed cues and stair geometry. The `skills-air` feature
-adds nine presets for a total of 62. Custom settings, other families and
+adds nine presets for a total of 62. The `skills-traversal` feature adds another 21 for a total of 83. Custom settings, other families and
 `--generate` are outside this release.
 
 At `bbd381a`, a fresh Python solve matched all 29 Rust outputs numerically.
@@ -55,3 +56,12 @@ passed 66 release library tests each. All-target Clippy passed with
 When changing the reference version, keep the [pinning procedure](../README.md#following-upstream)
 and [compatibility contract](../BOUNDARY.md) together. Benchmark results belong to
 the revision measured.
+
+At `2e18ef4`, the live comparison passed for all three vaults, 15 flight
+presets, both wall landings and one absorption preset. All 62 earlier
+presets passed again. Two of the 83 matched byte for byte. The other 81
+differed only in the sign of zero in poses. The comparison keeps every
+event, setting and prop byte intact. The CLI gate checks the generated
+`vault-dash` example with traversal enabled and its refusal otherwise.
+Release tests and all-target Clippy with warnings denied passed for
+default, `skills-air` and `skills-traversal` builds.

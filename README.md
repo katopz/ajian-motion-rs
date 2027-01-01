@@ -30,7 +30,13 @@ returns the motion, timed cues and staircase geometry.
 Enable `skills-air` for those 53 presets and nine more across `climb/`, `jump/`
 and `cross/`. For example, `generate_move("climb/LadderWalk")?` includes
 rung timing and ladder geometry. Jump and crossing presets provide landing
-surfaces and an empty event list. These features generate
+surfaces and an empty event list.
+
+Enable `skills-traversal` for all 83 presets. This adds three vaults, 15
+flight presets, two wall landings and one drop with a braking step.
+`generate_move("vault/QuickRail")?` returns the obstacle without timing cues.
+`generate_move("absorb/PressDrop14")?` returns six cues, from takeoff to
+standing still. These features generate
 poses at runtime and need no Python installation. Other families, custom settings and `--generate`
 remain unavailable.
 
@@ -111,6 +117,7 @@ To check the 53 movement, action and stair presets, build with `--features skill
 `scripts/sweep.py skills`, `scripts/sweep.py actions` and `scripts/sweep.py steps`
 with the oracle interpreter. For all 62 presets, build with `--features skills-air`,
 run those three comparisons and add `scripts/sweep.py air`.
+With `--features skills-traversal`, also run `scripts/sweep.py traversal`.
 The default sweep below uses a default build.
 
 

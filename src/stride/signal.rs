@@ -248,3 +248,24 @@ impl PchipTable {
         self.0.iter().map(|p| p.eval(v)).collect()
     }
 }
+
+#[cfg(feature = "skills-move")]
+pub(super) fn maximum_filter(out: &[f64], radius: usize) -> Vec<f64> {
+    let mut peaks = std::collections::VecDeque::<usize>::new();
+    let mut right = 0;
+    (0..out.len())
+        .map(|i| {
+            while right < (i + radius + 1).min(out.len()) {
+                while peaks.back().is_some_and(|&j| out[j] <= out[right]) {
+                    peaks.pop_back();
+                }
+                peaks.push_back(right);
+                right += 1;
+            }
+            while peaks[0] + radius < i {
+                peaks.pop_front();
+            }
+            out[peaks[0]]
+        })
+        .collect()
+}

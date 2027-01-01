@@ -18,12 +18,12 @@ pub(super) fn ray(pitch: f64, lateral: f64) -> Vec3 {
     [lateral, -z * pitch.cos(), z * pitch.sin()]
 }
 
-fn arm_axis(v: Vec3, rest: Vec3, pitch: f64, s: f64, swivel: f64) -> Mat3 {
+pub(super) fn arm_axis(v: Vec3, rest: Vec3, pitch: f64, s: f64, swivel: f64) -> Mat3 {
     let r = xyz(-pitch, -s * swivel, 0.0);
     mul_mat(&align(mv(&r, rest), v), &r)
 }
 
-fn hand_basis(s: f64, tilt: f64, abduct: f64, twist: f64) -> Mat3 {
+pub(super) fn hand_basis(s: f64, tilt: f64, abduct: f64, twist: f64) -> Mat3 {
     let j = if s < 0.0 { 9 } else { 35 };
     let (middle, ring, index) = (bone(j + 4), bone(j + 7), bone(j + 1));
     let palm = std::array::from_fn(|c| 0.48 * middle[c] + 0.32 * ring[c] + 0.20 * index[c]);
@@ -34,7 +34,7 @@ fn hand_basis(s: f64, tilt: f64, abduct: f64, twist: f64) -> Mat3 {
 }
 
 /// Curl every digit of the hand at `w` by `grip`, following the palm frame.
-fn fingers(r: &mut World, w: usize, s: f64, grip: &[f64]) {
+pub(super) fn fingers(r: &mut World, w: usize, s: f64, grip: &[f64]) {
     let across = unit(sub(rest(w + 1), rest(w + 10)));
     let forward = unit(sub(rest(w + 4), rest(w)));
     let normal = scale(unit(cross(across, forward)), -s);
@@ -446,8 +446,11 @@ impl Solved {
     }
 }
 
-pub fn render(mut a: State) -> Solved {
-    let mut r = super::feet::legs(&mut a);
+pub fn render(a: State) -> Solved {
+    render_with_feet(a).0
+}
+pub(super) fn render_with_feet(mut a: State) -> (Solved, [super::state::Foot; 2]) {
+    let (mut r, feet) = super::feet::legs(&mut a);
     torso(&mut a, &mut r);
     arms(&mut a, &mut r);
     if let Some(power) = a.power.as_ref().filter(|_| !a.p.is_skill()) {
@@ -456,5 +459,5 @@ pub fn render(mut a: State) -> Solved {
             root[1] += lift;
         }
     }
-    Solved { a, r }
+    (Solved { a, r }, feet)
 }

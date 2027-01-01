@@ -41,7 +41,7 @@ pub fn read_rows(names: &[String], knots: &[f64], table: &[Vec<f64>], x: &[f64])
     out
 }
 
-fn ramp(c: &Course, start: f64, stop: f64, t0: f64) -> Ramp {
+pub(super) fn ramp(c: &Course, start: f64, stop: f64, t0: f64) -> Ramp {
     let way = if stop > start { 1.0 } else { -1.0 };
     let (lo, hi) = (start.min(stop), start.max(stop));
     let table = tables();
@@ -84,7 +84,7 @@ pub fn schedule(p: &Gait) -> Result<(Gait, Vec<Ramp>, Vec<Stop>), AjianError> {
     schedule_levels(p, &[])
 }
 
-fn schedule_levels(
+pub(super) fn schedule_levels(
     p: &Gait,
     power_by_level: &[Option<f64>],
 ) -> Result<(Gait, Vec<Ramp>, Vec<Stop>), AjianError> {
@@ -142,7 +142,7 @@ fn schedule_levels(
     Ok((timed, ramps, stops))
 }
 
-fn pace(a: &mut State) -> Result<(), AjianError> {
+pub(super) fn pace(a: &mut State) -> Result<(), AjianError> {
     let c = a.p.course.clone().expect("a course");
     let table = tables();
     let hz = a.p.hz;
@@ -220,7 +220,7 @@ fn pace(a: &mut State) -> Result<(), AjianError> {
     Ok(())
 }
 
-fn step_clock(a: &mut State) -> Result<(), AjianError> {
+pub(super) fn step_clock(a: &mut State) -> Result<(), AjianError> {
     let hz = a.p.hz;
     let (life, tempo) = (a.p.life, a.p.tempo);
     let n = a.n();

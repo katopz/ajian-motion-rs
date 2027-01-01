@@ -8,6 +8,8 @@ refusals.
     scripts/upstream.sh oracle    # upstream at the pin, and its Python, in .raw/
     cargo build --release --features skills-move
     .raw/ajian-venv/bin/python scripts/sweep.py skills   # 29 built-in move presets
+    cargo build --release --features skills-actions
+    .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
     cargo build --release --bins --examples
     .raw/ajian-venv/bin/python scripts/sweep.py 0 2000              # every lane
     .raw/ajian-venv/bin/python scripts/sweep.py scenes,check 0 500  # seeds of these lanes
@@ -838,21 +840,22 @@ def pose_bytes(data):
     prefix, marker, body = data.partition(b'"poses":[')
     rows, end, rest = body.partition(b'],"controller":')
     if not marker or not end:
-        raise ValueError("unexpected move clip layout")
+        raise ValueError("unexpected controller clip layout")
     rows = re.sub(rb"(?<=[,\[])-0\.0(?=[,\]])", b"0.0", rows)
     return prefix + marker + rows + end + rest
 
 
-def skills():
-    """Compare the full move catalog without importing the legacy worker stub."""
+def skills(family):
+    """Compare the full requested family without importing the legacy worker stub."""
     if not hasattr(np, "trapz"):
         np.trapz = np.trapezoid  # compatibility with pre-2.4 upstream
     sys.path.insert(0, str(ORACLE / "skills65"))
     import solve
 
-    keys = sorted(k for k in solve.CATALOG if k.startswith("move/"))
-    if len(keys) != 29:
-        sys.exit(f"expected 29 move presets, found {len(keys)}")
+    keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
+    count = {"move": 29, "cover": 4, "balance": 11, "regain": 2}[family]
+    if len(keys) != count:
+        sys.exit(f"expected {count} {family} presets, found {len(keys)}")
     exact = matched = 0
     with tempfile.TemporaryDirectory() as directory:
         for key in keys:
@@ -871,13 +874,22 @@ def skills():
                 print(key, "pose signed zero only")
             else:
                 print(key, "unexpected byte difference")
-    print(f"move ({len(keys)} presets): {exact} raw matches, {matched} matches after pose zero normalization")
+    print(f"{family} ({len(keys)} presets): {exact} raw matches, {matched} matches after pose zero normalization")
     return int(matched != len(keys))
 
 
 def main():
     if sys.argv[1:] == ["skills"]:
-        sys.exit(skills())
+        sys.exit(skills("move"))
+    if sys.argv[1:] == ["actions"]:
+        # Upstream installs family-specific modules under identical names.
+        failed = False
+        for family in ("cover", "balance", "regain"):
+            run = subprocess.run([sys.executable, __file__, "actions", family])
+            failed |= run.returncode != 0
+        sys.exit(int(failed))
+    if len(sys.argv) == 3 and sys.argv[1] == "actions" and sys.argv[2] in ("cover", "balance", "regain"):
+        sys.exit(skills(sys.argv[2]))
     for need in (ORACLE / "motion.py", Path(BIN), Path(LEGACY)):
         if not need.is_file():
             sys.exit(f"{need} is missing, see the docstring")

@@ -35,7 +35,7 @@ pub(super) fn field(
     }
 }
 
-fn course_state(cfg: &Value) -> Result<State, AjianError> {
+pub(super) fn course_state(cfg: &Value) -> Result<State, AjianError> {
     let mut spec = cfg.clone();
     let Some(obj) = spec.as_object_mut() else {
         return refuse("Expected course parameters");

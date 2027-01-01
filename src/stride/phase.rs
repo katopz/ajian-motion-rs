@@ -224,9 +224,12 @@ pub(super) fn clock(p: Gait) -> State {
 
 /// `Timeline(settings)`: one gait at a smooth pace, turning along `angles`.
 pub fn timeline(p: Gait) -> Result<State, AjianError> {
+    timeline_at(p, &[])
+}
+pub(super) fn timeline_at(p: Gait, cadence: &[[f64; 2]]) -> Result<State, AjianError> {
     let mut a = begin(p)?;
     angular(&mut a);
-    phase_profile(&mut a);
+    phase_profile(&mut a, cadence);
     if !a.p.angles.is_empty() && span(&a.heading) > 1.0e-6 {
         if !a.p.is_skill() {
             check_turn_rate(&a)?;
@@ -269,7 +272,7 @@ fn active_models(runs: &[f64]) -> impl Iterator<Item = (&'static PhaseModel, Col
         .map(|(f, w)| (phase_model(f), w))
 }
 
-fn phase_profile(a: &mut State) {
+fn phase_profile(a: &mut State, cadence: &[[f64; 2]]) {
     a.runs = match a.p.gait {
         GaitKind::Walk => vec![0.0; a.n()],
         GaitKind::Run | GaitKind::Sprint => vec![1.0; a.n()],
@@ -291,6 +294,15 @@ fn phase_profile(a: &mut State) {
     let fast = time_noise(&a.t, &mut a.seed, 0.93, 0.009, 0.0);
     let slow = time_noise(&a.t, &mut a.seed, 2.12, 0.007, 0.0);
     a.cad = a.col(|i| c[i] * a.p.tempo * (1.0 + a.p.life * (fast[i] + slow[i])));
+    if !cadence.is_empty() {
+        for (x, k) in a
+            .cad
+            .iter_mut()
+            .zip(super::signal::interpolate(&a.t, cadence, 1.))
+        {
+            *x *= k;
+        }
+    }
     let phi = integrate(&a.col(|i| a.cad[i] / 120.0), &a.t);
     let lead = if a.p.left_lead { 0.5 } else { 0.0 };
     a.phi = a.col(|i| phi[i] - phi[a.pad] + a.p.phase + lead);

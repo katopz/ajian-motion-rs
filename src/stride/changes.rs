@@ -592,7 +592,11 @@ fn shoe(a: &State, s: f64) -> Foot {
     f
 }
 
-pub fn finish(mut a: State) -> Solved {
+pub fn finish(a: State) -> Solved {
+    finish_with_feet(a).0
+}
+
+pub(super) fn finish_with_feet(mut a: State) -> (Solved, [Foot; 2]) {
     let mut feet = [shoe(&a, -1.0), shoe(&a, 1.0)];
     let hip = straight_hip(&a);
     let mut r = world(a.n());
@@ -617,5 +621,5 @@ pub fn finish(mut a: State) -> Solved {
             root[1] += rise;
         }
     }
-    Solved { a, r }
+    (Solved { a, r }, feet)
 }

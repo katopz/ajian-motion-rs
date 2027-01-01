@@ -258,7 +258,7 @@ pub fn vertical(a: &mut State, feet: &[Foot; 2], hip: &[Mat3]) -> Col {
 }
 
 /// Knee and ankle of a two-bone chain toward `goal`, the knee toward `hint`.
-fn bend_chain(hip: Vec3, goal: Vec3, hint: Vec3, a: f64, b: f64) -> (Vec3, Vec3) {
+pub(super) fn bend_chain(hip: Vec3, goal: Vec3, hint: Vec3, a: f64, b: f64) -> (Vec3, Vec3) {
     let delta = sub(goal, hip);
     let s = length(delta).clamp((a - b).abs() + 0.00016, a + b - 0.00016);
     let ori = unit(delta);
@@ -271,24 +271,41 @@ fn bend_chain(hip: Vec3, goal: Vec3, hint: Vec3, a: f64, b: f64) -> (Vec3, Vec3)
     )
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(super) fn place_leg(
+    row: &mut [Mat3; 87],
+    j: usize,
+    hip: Vec3,
+    hint: Vec3,
+    h: f64,
+    ank: Vec3,
+    pole: f64,
+    yaw: f64,
+    p: f64,
+    toe: f64,
+) {
+    let (upper, lower) = (bone(j + 1), bone(j + 2));
+    let (knee, sole) = bend_chain(hip, ank, hint, length(upper), length(lower));
+    let twist = ry(h + pole * 0.71);
+    row[j] = mul_mat(&align(mv(&twist, upper), sub(knee, hip)), &twist);
+    row[j + 1] = mul_mat(&align(mv(&twist, lower), sub(sole, knee)), &twist);
+    let yaw = ry(yaw);
+    row[j + 2] = mul_mat(&yaw, &xyz(p, 0.0, 0.0));
+    row[j + 3] = mul_mat(&yaw, &xyz(toe, 0.0, 0.0));
+}
 pub fn solve_legs(a: &State, feet: &[Foot; 2], r: &mut World) {
     for (j, f) in HIPS.into_iter().zip(feet) {
-        let (upper, lower) = (bone(j + 1), bone(j + 2));
         for i in 0..a.n() {
             let hip = add(a.root[i], mv(&r[i][1], bone(j)));
             let hint = mv(&ry(a.h[i] + f.pole[i]), EZ);
-            let (knee, sole) = bend_chain(hip, f.ank[i], hint, length(upper), length(lower));
-            let twist = ry(a.h[i] + f.pole[i] * 0.71);
-            r[i][j] = mul_mat(&align(mv(&twist, upper), sub(knee, hip)), &twist);
-            r[i][j + 1] = mul_mat(&align(mv(&twist, lower), sub(sole, knee)), &twist);
-            let yaw = ry(f.yaw[i]);
-            r[i][j + 2] = mul_mat(&yaw, &xyz(f.p[i], 0.0, 0.0));
-            r[i][j + 3] = mul_mat(&yaw, &xyz(f.toe[i], 0.0, 0.0));
+            place_leg(
+                &mut r[i], j, hip, hint, a.h[i], f.ank[i], f.pole[i], f.yaw[i], f.p[i], f.toe[i],
+            );
         }
     }
 }
 
-pub fn legs(a: &mut State) -> World {
+pub fn legs(a: &mut State) -> (World, [Foot; 2]) {
     let mut feet = [foot_plan(a, -1.0), foot_plan(a, 1.0)];
     let hip = straight_hip(a);
     vertical(a, &feet, &hip);
@@ -298,5 +315,5 @@ pub fn legs(a: &mut State) -> World {
         row[1] = *hip;
     }
     solve_legs(a, &feet, &mut r);
-    r
+    (r, feet)
 }

@@ -9,6 +9,11 @@ pub struct MoveClip {
     pub extras: ClipExtras,
 }
 
+pub(super) struct Response {
+    pub rows: Vec<Vec<f64>>,
+    pub events: Value,
+    pub props: Value,
+}
 struct Output {
     rows: Vec<Vec<f64>>,
     seconds: f64,
@@ -41,16 +46,41 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         .ok_or_else(|| AjianError::Message("Unknown move preset".into()))?;
     let cfg = &preset["params"];
     let mode = preset["mode"].as_str().expect("preset mode");
-    let mut rows = match mode {
-        "Walk" => super::skill_walk::walk(cfg)?,
-        "Hike" => super::skill_hike::hike(cfg)?,
-        "Stairs" => super::skill_stairs::stairs(cfg)?,
-        "Idle" | "Side" | "Pivot" => super::skill_station::station(mode, cfg)?,
-        "Travel" | "Course" => super::skill_route::route(mode, cfg)?,
+    let Response {
+        mut rows,
+        events,
+        props,
+    } = match mode {
+        #[cfg(feature = "skills-actions")]
+        "Misstep" => super::skill_misstep::solve(cfg)?,
+        #[cfg(feature = "skills-actions")]
+        "Shelter" => super::skill_cover::solve(mode, cfg)?,
+        #[cfg(feature = "skills-actions")]
+        "Recover" | "RecoverDirected" => super::skill_recover::solve(mode, cfg)?,
+        #[cfg(feature = "skills-actions")]
+        "Lower" | "RiseGo" | "CrouchMove" => super::skill_low::solve(mode, cfg)?,
         _ => {
-            return Err(AjianError::Message(format!(
-                "Unsupported move controller: {mode}"
-            )))
+            let rows = match mode {
+                "Walk" => super::skill_walk::walk(cfg)?,
+                "Hike" => super::skill_hike::hike(cfg)?,
+                "Stairs" => super::skill_stairs::stairs(cfg)?,
+                "Idle" | "Side" | "Pivot" => super::skill_station::station(mode, cfg)?,
+                "Travel" | "Course" => super::skill_route::route(mode, cfg)?,
+                _ => {
+                    return Err(AjianError::Message(format!(
+                        "Unsupported move controller: {mode}"
+                    )))
+                }
+            };
+            Response {
+                rows,
+                events: if matches!(mode, "Idle" | "Side" | "Pivot") {
+                    json!([])
+                } else {
+                    json!({})
+                },
+                props: json!({}),
+            }
         }
     };
     if rows.len() < 2 {
@@ -66,16 +96,12 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         seconds: (rows.len() - 1) as f64 / super::field(cfg, "hz", 60.),
         rows,
         settings: cfg.clone(),
-        events: if matches!(mode, "Idle" | "Side" | "Pivot") {
-            json!([])
-        } else {
-            json!({})
-        },
-        props: json!({}),
+        events,
+        props,
     })
 }
 
-/// Generate a built-in `move/<name>` preset on the public skeleton.
+/// Generate a built-in locomotion or enabled action preset on the public skeleton.
 pub fn generate_move(key: &str) -> Result<MoveClip, AjianError> {
     let out = solve(key)?;
     Ok(MoveClip {
@@ -89,6 +115,72 @@ pub(crate) fn render_move(key: &str) -> Result<Value, AjianError> {
     Ok(
         json!({"duration":out.seconds,"poses":out.rows,"controller":"skills-6.5","preset":key,"settings":out.settings,"events":out.events,"props":out.props}),
     )
+}
+
+/// Floor and wall blocks in the same coordinates as the generated reach.
+#[cfg(feature = "skills-actions")]
+pub(super) fn shelter_wall(height: f64, x: f64, side: f64, z0: f64, over: bool) -> Value {
+    let mut parts = vec![];
+    let mut block = |c: [f64; 3], size: [f64; 3], rgb: [f64; 3]| {
+        let round = |x| np_round(x, 6);
+        parts.push(json!({"c":c.map(round),"size":size.map(round),"rgb":rgb}));
+    };
+    let lo = z0 - 1.983;
+    let hi = 2.12;
+    let mid = (lo + hi) * 0.5;
+    block(
+        [0., -0.025, mid],
+        [5.4, 0.05, hi - lo],
+        [0.853, 0.855, 0.795],
+    );
+    block(
+        [0., -0.095, mid],
+        [5.397, 0.09, hi - lo - 0.002],
+        [0.633, 0.699, 0.668],
+    );
+    for j in 1..=((hi - lo) / 0.69) as usize {
+        let z = lo + j as f64 * 0.69;
+        if z < hi - 0.17 {
+            block(
+                [0., 0.00023, z],
+                [5.397, 0.0007, 0.005],
+                [0.746, 0.791, 0.726],
+            );
+        }
+    }
+    let w = if over { 2.27 } else { 2.62 };
+    let cx = if over { 0. } else { side * (x - 0.5 * w) };
+    let h = height;
+    for (cy, d, col) in [
+        (h * 0.5, h, [0.458, 0.542, 0.517]),
+        (0.035, 0.07, [0.337, 0.412, 0.408]),
+        (h - 0.036, 0.072, [0.737, 0.745, 0.647]),
+    ] {
+        block(
+            [cx, cy, 0.086],
+            [
+                w + if d < 0.13 { 0.014 } else { 0. },
+                d,
+                0.172 + if d < 0.13 { 0.012 } else { 0. },
+            ],
+            col,
+        );
+    }
+    for s in [-1., 1.] {
+        block(
+            [cx + s * (w * 0.5 - 0.029), h * 0.5, 0.087],
+            [0.058, h - 0.145, 0.179],
+            [0.387, 0.486, 0.466],
+        );
+    }
+    for i in [0.247, 0.497, 0.747] {
+        block(
+            [cx + (i - 0.5) * w, h * 0.5, 0.084],
+            [0.006, h - 0.145, 0.18],
+            [0.369, 0.445, 0.411],
+        );
+    }
+    json!({"environment":{"shape":"assembly","parameter":1,"parts":parts,"xyz_xyzw":[[0,0,0,0,0,0,1],[0,0,0,0,0,0,1]]}})
 }
 
 #[cfg(test)]
@@ -112,5 +204,27 @@ mod tests {
         assert!(generate_move("move/no-such-preset").is_err());
         assert!(generate_move("shift").is_err());
         assert!(crate::presets::render(Some("move/shift"), &["hz=0".to_string()]).is_err());
+    }
+
+    #[cfg(feature = "skills-actions")]
+    #[test]
+    fn typed_actions_include_events_and_only_shelter_carries_geometry() {
+        for (key, has_props, has_events) in [
+            ("cover/EyeLine", true, true),
+            ("balance/TripWalk", false, false),
+            ("regain/CatchSame14", false, true),
+        ] {
+            let clip = generate_move(key).unwrap();
+            assert_eq!(!clip.extras.props.is_empty(), has_props);
+            assert_eq!(!clip.extras.events.is_empty(), has_events);
+            assert_eq!(clip.motion.local.len(), clip.motion.root.len());
+            assert!(clip.motion.duration > 0.);
+        }
+    }
+
+    #[cfg(not(feature = "skills-actions"))]
+    #[test]
+    fn move_alone_excludes_actions() {
+        assert!(generate_move("cover/EyeLine").is_err());
     }
 }

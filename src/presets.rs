@@ -100,7 +100,7 @@ pub(crate) fn render(preset: Option<&str>, changes: &[String]) -> Result<Value, 
         return refuse("Out of range float values are not JSON compliant");
     }
     #[cfg(feature = "skills-move")]
-    if let Some(key) = preset.filter(|k| k.starts_with("move/")) {
+    if let Some(key) = preset.filter(|k| supported(k)) {
         if !changes.is_empty() {
             return refuse("Move presets currently require their original settings");
         }
@@ -130,9 +130,18 @@ fn json_is_finite(text: &str) -> bool {
 }
 
 #[cfg(feature = "skills-move")]
+fn supported(key: &str) -> bool {
+    key.starts_with("move/")
+        || (cfg!(feature = "skills-actions")
+            && matches!(
+                key.split_once('/'),
+                Some(("cover" | "balance" | "regain", _))
+            ))
+}
+#[cfg(feature = "skills-move")]
 pub(crate) fn move_preset(key: &str) -> Option<&'static Value> {
     static CATALOG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    if !key.starts_with("move/") {
+    if !supported(key) {
         return None;
     }
     CATALOG.get_or_init(|| parse(PRESETS)).get(key)

@@ -149,23 +149,7 @@ fn envelope(danger: &[f64], dt: f64, time: f64) -> Col {
     let width = time / dt;
     let radius = (0.58 * width) as usize;
     let out: Col = danger.iter().map(|x| x.max(0.)).collect();
-    let mut peaks = std::collections::VecDeque::<usize>::new();
-    let mut right = 0;
-    let maxima: Col = (0..out.len())
-        .map(|i| {
-            while right < (i + radius + 1).min(out.len()) {
-                while peaks.back().is_some_and(|&j| out[j] <= out[right]) {
-                    peaks.pop_back();
-                }
-                peaks.push_back(right);
-                right += 1;
-            }
-            while peaks[0] + radius < i {
-                peaks.pop_front();
-            }
-            out[peaks[0]]
-        })
-        .collect();
+    let maxima = super::signal::maximum_filter(&out, radius);
     let mut z = smooth(&maxima, 0.41 * width);
     for s in [0.24, 0.119] {
         let offset: Col = out

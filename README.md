@@ -15,9 +15,16 @@ cargo run --features skills-move -- --preset move/MixedSteps --out steps.json
 
 Rust callers can use `ajian_motion::stride::generate_move("move/MixedSteps")?`.
 The result contains a `Motion` and `ClipExtras`. Only original settings are
-supported. The feature embeds nine additional parameter files. It adds no
-Python runtime or precomputed clips. Other controller families and `--generate`
-remain unavailable. The finished clips, upstream's `Motions/JSON`, work with `--check`, and from Rust with
+supported. The feature embeds nine additional parameter files.
+
+Enable `skills-actions` for the same 29 movements plus 17 more presets
+across `cover/`, `balance/` and `regain/`. This adds ten parameter files.
+For example, `generate_move("cover/EyeLine")?` returns the movement, the
+observation events and the wall geometry. Neither feature embeds completed
+clips or needs Python. Other families, custom settings and `--generate`
+remain unavailable.
+
+Finished clips from upstream's `Motions/JSON` work with `--check` and with
 `Motion::from_clip`. To read events and props independently, pass the same
 JSON value to `ajian_motion::motion::ClipExtras::from_clip`. Named events keep
 their original text. Both named events and bare timestamps expose `seconds()`.
@@ -87,7 +94,10 @@ The separate `scripts/sweep.py skills` comparison requires a binary built with
 reports raw byte matches and permits only `-0.0` versus `0.0` in pose arrays.
 Tiny differences in rotations around the toe axes can change the sign of a
 component that rounds to zero. Every other byte must match, including settings,
-event containers and props. The default sweep below uses a default build.
+event containers and props. Build with `--features skills-actions` to also
+run `scripts/sweep.py actions`. It isolates each of the three additional
+families in a fresh Python process and applies the same comparison.
+The default sweep below uses a default build.
 
 
 * `cargo test` replays 278 pinned cases: every bundled example, scenes,

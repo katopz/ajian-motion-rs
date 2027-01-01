@@ -84,6 +84,16 @@ fn move_table(name: &str) -> Option<&'static Group> {
         }};
     }
     Some(match name {
+        "low_transfer" => table!("S6/transfer"),
+        "low_hold" => table!("S6/hold"),
+        "low_cycle" => table!("S6/cycle"),
+        "react" => table!("S5/react"),
+        "misstep" => table!("S5/misstep"),
+        "free_arm" => table!("Settle/free_arm"),
+        "impulse" => table!("Settle/impulse"),
+        "cover_response" => table!("S7/response"),
+        "cover_event" => table!("S7/event"),
+        "cover_guard" => table!("S7/guard"),
         "side" => table!("M3/side"),
         "side-upper" => table!("M3/side-upper"),
         "terrain" => table!("M6/terrain"),

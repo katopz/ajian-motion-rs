@@ -98,7 +98,11 @@ enum Support {
     Pivot,
 }
 
-fn finish(mut a: State, mut feet: [Foot; 2], support: Support) -> Rows {
+fn finish(a: State, feet: [Foot; 2], support: Support) -> Rows {
+    solve_stance(a, feet, support).0.rows()
+}
+
+fn solve_stance(mut a: State, mut feet: [Foot; 2], support: Support) -> (pose::Solved, [Foot; 2]) {
     let hip = straight_hip(&a);
     if support == Support::Quiet {
         standing_height(&mut a, &feet, &hip);
@@ -117,7 +121,7 @@ fn finish(mut a: State, mut feet: [Foot; 2], support: Support) -> Rows {
     } else {
         pose::arms(&mut a, &mut r);
     }
-    pose::Solved { a, r }.rows()
+    (pose::Solved { a, r }, feet)
 }
 
 fn standing_height(a: &mut State, feet: &[Foot; 2], hip: &[Mat3]) {
@@ -146,7 +150,11 @@ fn standing_height(a: &mut State, feet: &[Foot; 2], hip: &[Mat3]) {
     }
 }
 
-fn idle(cfg: &Value) -> Result<Rows, AjianError> {
+pub(super) fn idle(cfg: &Value) -> Result<Rows, AjianError> {
+    Ok(standing(cfg)?.0.rows())
+}
+
+pub(super) fn standing(cfg: &Value) -> Result<(pose::Solved, [Foot; 2]), AjianError> {
     let stance = param(cfg, "stance", 0.184);
     let stagger = param(cfg, "stagger", 0.073);
     if !(0.13..=0.32).contains(&stance) || stagger.abs() > 0.24 {
@@ -224,7 +232,7 @@ fn idle(cfg: &Value) -> Result<Rows, AjianError> {
     for i in 0..n {
         a.root[i] = turned(&a.r[i], a.sway[i], 0.903 + a.bias[i], a.depth[i]);
     }
-    Ok(finish(a, feet, Support::Quiet))
+    Ok(solve_stance(a, feet, Support::Quiet))
 }
 
 #[cfg(test)]

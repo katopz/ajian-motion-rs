@@ -408,3 +408,16 @@ mod tests {
         assert_eq!(clip["poses"][0].as_array().map(Vec::len), Some(207));
     }
 }
+
+#[cfg(feature = "skills-actions")]
+mod action;
+#[cfg(feature = "skills-actions")]
+mod reach;
+#[cfg(feature = "skills-actions")]
+mod skill_cover;
+#[cfg(feature = "skills-actions")]
+mod skill_low;
+#[cfg(feature = "skills-actions")]
+mod skill_misstep;
+#[cfg(feature = "skills-actions")]
+mod skill_recover;

@@ -116,3 +116,12 @@ use UTF-8. Three comparison tests passed with an ASCII locale and Python
 UTF-8 mode disabled. Release tests passed before and after the change
 with default and all features. The separate upstream clip test passed
 against the revision in `UPSTREAM`.
+
+## Upstream sync, 2 January 2027
+
+The pin moved from `bbd381a` to `f2fcfed`. The two commits between them add a
+web gallery and README links. No engine file changed, so the version stays 6.5.0.
+Against `f2fcfed`, 13 lanes of 200 random cases found no difference beyond the
+classes in the [README](../README.md#how-the-port-is-checked). All 120 presets
+matched under their existing rules, and the browser build agreed on 300 of 300
+cases. Release tests and strict Clippy passed with default and all features.

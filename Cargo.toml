@@ -19,6 +19,8 @@ skills-interaction = ["skills-pickup"]
 skills-terrain = ["skills-interaction"]
 skills-seating = ["skills-interaction"]
 skills-labor = ["skills-interaction"]
+# The tools of `labor`. Apart, because they read a fitted table of 13 MB.
+skills-yard = ["skills-labor"]
 skills-ways = ["skills-interaction"]
 skills-obstacle = ["skills-interaction"]
 skills-freight = ["skills-interaction"]

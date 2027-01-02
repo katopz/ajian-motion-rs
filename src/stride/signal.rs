@@ -18,6 +18,18 @@ pub fn harmonics(phase: f64, h: usize) -> Vec<f64> {
     row
 }
 
+/// `phase_terms`: cosines of a clock held inside [0, 1].
+#[cfg(any(
+    feature = "skills-seating",
+    feature = "skills-yard",
+    feature = "skills-daily",
+    feature = "skills-solo"
+))]
+pub(super) fn phase_terms(t: f64, n: usize) -> Vec<f64> {
+    let half_turn = t.clamp(0., 1.) * 0.5 * PI2;
+    (0..n).map(|k| (half_turn * k as f64).cos()).collect()
+}
+
 /// `time_noise(x, keys, grain, sd, offset)`: a not-a-knot spline through
 /// clipped normals, one per grid cell. Draws advance `keys`, so call order matters.
 pub fn time_noise(x: &[f64], keys: &mut Generator, grain: f64, sd: f64, offset: f64) -> Vec<f64> {

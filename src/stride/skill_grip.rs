@@ -22,7 +22,8 @@ pub(super) fn wrist(s: f64) -> usize {
         35
     }
 }
-fn cell(x: f64, t: &[f64]) -> (usize, f64) {
+/// The interval of `x` in a table, and how far it is through.
+pub(super) fn cell(x: f64, t: &[f64]) -> (usize, f64) {
     let k = t.partition_point(|v| *v < x).clamp(1, t.len() - 1) - 1;
     (k, ((x - t[k]) / (t[k + 1] - t[k])).clamp(0., 1.))
 }

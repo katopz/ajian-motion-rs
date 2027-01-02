@@ -122,7 +122,7 @@ pub(super) fn turned_part(c: Vec3, profile: Value, tone: Vec3, facets: usize) ->
     part["profile"] = profile;
     part
 }
-fn sphere(c: Vec3, r: f64, scale: f64, tone: Vec3) -> Value {
+pub(super) fn sphere(c: Vec3, r: f64, scale: f64, tone: Vec3) -> Value {
     let rows: Vec<_> = (0..=16)
         .map(|i| {
             let q = std::f64::consts::PI * (i as f64 / 16. - 0.5);

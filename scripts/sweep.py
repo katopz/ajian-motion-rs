@@ -876,7 +876,7 @@ GROUPS = {
     "sports": {"aquatic": 6, "ride": 3},
 }
 # Where a moving prop's quaternion may also hold the other zero.
-PROP_ZEROS = {*GROUPS["pickup"], "carry", "stridePick", "threshold/PressGate14"}
+PROP_ZEROS = {*GROUPS["pickup"], "carry", "stridePick", "threshold/PressGate14", "bench", "hands", "shovel"}
 
 
 def pickup_bytes(data):

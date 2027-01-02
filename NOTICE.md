@@ -24,6 +24,8 @@ from the same MIT-licensed release under `skills65/models/`. These include
 - `I5/footbar.npz`, `I5/transfer.npz` and `I5/knee_pole.npz` for a high stool
   and the walk away from it
 - `Climb/drive.npz` for a running step onto a higher floor
+- `I6/strokes.npz`, `I6/earth.npz` and `I7/cloth.npz` for the rhythm of tools
+- `I6/handrail.npz` and `I6/whole115.npz` for two hands on a shaft and the trunk over them
 - `S1/launch.npz` for flight and landing
 - `S2/clear.npz` for obstacle clearance
 - `S4/rung.npz` for ladder climbing

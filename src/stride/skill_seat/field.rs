@@ -2,16 +2,11 @@
 //! pelvis rests on a surface.
 use crate::stride::{
     kernels::combine,
+    signal::phase_terms,
     state::{Channels, Col},
-    vectors::{PI2, RAD},
+    vectors::RAD,
     weights::group,
 };
-
-/// `phase_terms`: cosines of a clock held inside [0, 1].
-pub(in crate::stride) fn phase_terms(t: f64, n: usize) -> Col {
-    let half_turn = t.clamp(0., 1.) * 0.5 * PI2;
-    (0..n).map(|k| (half_turn * k as f64).cos()).collect()
-}
 
 /// The size and direction of one way down to or up from the seat.
 pub(super) struct Transfer {

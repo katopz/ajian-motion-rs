@@ -70,6 +70,8 @@ mod skill_seat;
 mod skill_stairs;
 #[cfg(feature = "skills-move")]
 mod skill_station;
+#[cfg(feature = "skills-yard")]
+mod skill_tool;
 #[cfg(feature = "skills-move")]
 mod skill_walk;
 #[cfg(feature = "skills-move")]

@@ -70,7 +70,7 @@ fn solve(key: &str, changes: &[(&str, Value)]) -> Result<Output, AjianError> {
         #[cfg(feature = "skills-seating")]
         Some("seating") => super::seating::solve(key, preset)?,
         #[cfg(feature = "skills-labor")]
-        Some("labor") => super::labor::solve(key, preset)?,
+        Some("labor" | "yard") => super::labor::solve(key, preset)?,
         #[cfg(feature = "skills-ways")]
         Some("ways") => super::ways::solve(key, preset)?,
         #[cfg(feature = "skills-obstacle")]
@@ -337,6 +337,12 @@ mod tests {
     #[test]
     fn labor_requires_opt_in() {
         assert!(generate_move("carry/FarPlace").is_err());
+    }
+
+    #[cfg(not(feature = "skills-yard"))]
+    #[test]
+    fn tools_require_opt_in() {
+        assert!(generate_move("yard/Mop").is_err());
     }
 
     #[cfg(not(feature = "skills-actions"))]

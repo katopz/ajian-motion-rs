@@ -1,4 +1,6 @@
 //! Chairs, stools, and getting up into a walk.
+mod stool;
+
 use super::{refuse, skill_seat, skills::Response};
 use crate::format::AjianError;
 use serde_json::Value;
@@ -8,6 +10,7 @@ pub(super) fn solve(key: &str, preset: &Value) -> Result<Response, AjianError> {
     let cfg = &preset["params"];
     match preset["mode"].as_str() {
         Some("Seat") => skill_seat::solve(cfg),
+        Some("Stool") => stool::solve(cfg),
         _ => refuse(format!("Unsupported controller: {key} {}", preset["mode"])),
     }
 }
@@ -58,6 +61,27 @@ mod tests {
             286,
             json!([["移向双脚", 1.5946], ["离开椅面", 1.6807], ["接步", 2.9077]]),
             &[(96, [-0.016002, 0.587138, 0.844207])],
+        );
+    }
+
+    #[test]
+    fn a_high_stool_is_left_on_its_own_clock() {
+        check(
+            "stool/Bar",
+            446,
+            json!([
+                ["踏上横杆", 2.0304],
+                ["重量落向座面", 2.4664],
+                ["另一脚跟上", 3.1184],
+                ["侧身看向出口", 4.8054],
+                ["一脚踩地", 5.3376],
+                ["离开座面", 5.5196],
+                ["双脚落稳", 6.3219]
+            ]),
+            &[
+                (148, [-0.10293, 0.8655, 0.056445]),
+                (331, [0.152218, 0.878945, 0.054472]),
+            ],
         );
     }
 

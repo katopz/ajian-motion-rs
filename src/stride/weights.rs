@@ -112,6 +112,8 @@ fn move_table(name: &str) -> Option<&'static Group> {
         "lift" => table!("I3/lift"),
         #[cfg(any(feature = "skills-labor", feature = "skills-freight"))]
         "burden" => table!("I3/burden"),
+        #[cfg(feature = "skills-seating")]
+        "footbar" => table!("I5/footbar"),
         #[cfg(feature = "skills-pickup")]
         "hands" => table!("I1/hands"),
         #[cfg(feature = "skills-pickup")]

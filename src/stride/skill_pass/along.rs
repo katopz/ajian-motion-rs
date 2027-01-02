@@ -55,9 +55,14 @@ pub(in crate::stride) fn meet_near(a: &Body, g: &mut Goal, cfg: &Value) {
 pub(in crate::stride) fn follow_arc(a: &Body, g: &Goal, goal: &mut [Vec3], cfg: &Value) {
     let speed = ease(g.speed, 1.64, 3.1)
         * (1. - 0.317 * ease(g.speed, 3.36, 4.43))
-        * field(cfg, "passage", 0.68);
+        * field(cfg, "passage", 0.68)
+        * if g.place { 0.68 } else { 1. };
     let q = 0.018 + 0.032 * field(cfg, "bring", 0.773);
-    let v = ease(g.speed, 1.774, 3.184) * ease(g.depth, 0.083, 0.812);
+    let v = if cfg.get("descend").is_some() {
+        ease(g.speed, 1.774, 3.184) * ease(g.depth, 0.083, 0.812)
+    } else {
+        0.
+    };
     let up = (0.083 + 0.106 * g.depth + 0.033 * g.low) * field(cfg, "descend", 0.717);
     let shift = (0.032 + 0.036 * g.depth) * field(cfg, "open_elbow", 0.631);
     for (i, target) in goal.iter_mut().enumerate() {
@@ -78,8 +83,8 @@ pub(in crate::stride) fn follow_arc(a: &Body, g: &Goal, goal: &mut [Vec3], cfg: 
     }
 }
 pub(in crate::stride) fn bring_arm(
-    _a: &Body,
     g: &Goal,
+    put: Option<&Goal>,
     flex: &mut [f64],
     close: &mut [f64],
     cfg: &Value,
@@ -91,19 +96,40 @@ pub(in crate::stride) fn bring_arm(
     for (i, &u) in g.dt.iter().enumerate() {
         if arrival > 0.00001 {
             let lead = arrival * (0.089 + 0.069 * tempo);
-            let x = smoother(u, -g.attack - 0.179 - lead, -0.099 + 0.041 * tempo) * g.live[i];
+            let mut x = smoother(u, -g.attack - 0.179 - lead, -0.099 + 0.041 * tempo) * g.live[i];
+            if let Some(d) = put {
+                x *= 1. - smoother(d.dt[i], 0.117, d.leave + 0.233)
+            }
             flex[i] = mix(flex[i], x, arrival * smoother(-u, 0.016, 0.213));
         }
         if fingers > 0. && w > 0.001 {
-            let x = smoother(u, -0.118 + 0.037 * g.run, 0.067 - 0.023 * g.run);
+            let mut x = smoother(u, -0.118 + 0.037 * g.run, 0.067 - 0.023 * g.run);
+            if let Some(d) = put {
+                x *= 1. - smoother(d.dt[i], -0.039, 0.116 - 0.024 * d.run)
+            }
             close[i] = mix(close[i], x * g.live[i], fingers * w);
         }
     }
 }
 
-pub(in crate::stride) fn dynamic_hold(a: &mut Body, g: &Goal, vessel: bool, cfg: &Value) {
+pub(in crate::stride) fn dynamic_hold(
+    a: &mut Body,
+    g: &Goal,
+    put: Option<&Goal>,
+    vessel: bool,
+    cfg: &Value,
+) {
     let carry = field(cfg, "carry", 0.779);
     if g.abort || carry <= 0.001 {
+        return;
+    }
+    let moving: Col = (0..a.t.len())
+        .map(|i| {
+            let w = smoother(g.dt[i], 0.189, g.leave + 0.248);
+            w * put.map_or(1., |d| smoother(-d.dt[i], 0.18, d.attack + 0.244))
+        })
+        .collect();
+    if moving.iter().all(|&w| w < 0.001) {
         return;
     }
     let j = arm_joint(g.s);
@@ -124,9 +150,9 @@ pub(in crate::stride) fn dynamic_hold(a: &mut Body, g: &Goal, vessel: bool, cfg:
     let bias = drift(2, 0.044, 0.361);
     let salt = drift(0, 0.059, 0.427);
     let speed = gradient(&smooth(&bias, 0.071 * a.hz), &a.t);
-    for (i, &u) in g.dt.iter().enumerate() {
+    for (i, moving) in moving.into_iter().enumerate() {
         let pace = ease(a.v[i], 1.452, 3.452);
-        let power = (1. - 0.19 * pace) * carry * smoother(u, 0.189, g.leave + 0.248);
+        let power = (1. - 0.19 * pace) * carry * moving;
         let bend = ((bias[i] - 0.027 * speed[i]) / 0.218).tanh();
         let roll = (0.547 * salt[i] / 0.071).tanh();
         let amount = power * if vessel { 0.572 } else { 1. };
@@ -140,7 +166,6 @@ pub(in crate::stride) fn dynamic_hold(a: &mut Body, g: &Goal, vessel: bool, cfg:
             *m = mul_mat(&tilt, m);
         }
     }
-    fair_arm(a, g, cfg);
 }
 
 // D² and D³ normal equations have only three off-diagonals. The first
@@ -221,16 +246,25 @@ fn axis(row: &[f64], k: usize) -> Vec3 {
     std::array::from_fn(|i| row[3 * k + i])
 }
 
-fn fair_arm(a: &mut Body, g: &Goal, cfg: &Value) {
-    let amount = field(cfg, "ease_in", 0.766);
+/// Smooth the joints around one contact, held closest at the contact itself.
+pub(in crate::stride) fn fair_arm(a: &mut Body, g: &Goal, cfg: &Value) {
+    let amount = if g.place {
+        field(cfg, "ease_out", 0.781)
+    } else {
+        field(cfg, "ease_in", 0.766)
+    };
     if amount < 1e-5 || g.outer || g.late || g.abort {
         return;
     }
     let turn = ease(g.speed, 1.572, 3.17);
-    let lo =
-        g.dt.partition_point(|&u| u < -(g.attack + 0.197))
-            .saturating_sub(2);
-    let hi = (g.dt.partition_point(|&u| u < 0.314) + 3).min(a.t.len());
+    // After a placement the arm is free for longer than after a pickup.
+    let (enter, tail, cost, before, at) = if g.place {
+        (0.253, (g.leave + 0.138).max(0.427), 0.049, 0., 0.)
+    } else {
+        (g.attack + 0.197, 0.314, 0.039, 0.69, -0.017)
+    };
+    let lo = g.dt.partition_point(|&u| u < -enter).saturating_sub(2);
+    let hi = (g.dt.partition_point(|&u| u < tail) + 3).min(a.t.len());
     let n = hi - lo;
     if n < 12 {
         return;
@@ -241,21 +275,21 @@ fn fair_arm(a: &mut Body, g: &Goal, cfg: &Value) {
     if v.iter().any(|r| (0..3).any(|k| length(axis(r, k)) > 2.83)) {
         return;
     }
-    let span = a.hz * (0.022 + field(cfg, "joint_cost", 0.718) * 0.039 + 0.008 * turn);
+    let span = a.hz * (0.022 + field(cfg, "joint_cost", 0.718) * cost + 0.008 * turn);
     let anchor = field(cfg, "anchor", 0.641);
     let speed = field(cfg, "speed_cost", 0.698);
     let y = smooth_join(&v, span, span * 0.686, |i| {
         let t = g.dt[lo + i];
         let center = 1.
-            + (3. + 10. * anchor) * (-0.5 * ((t + 0.017) / (0.022 + 0.014 * anchor)).powi(2)).exp()
-            + 0.69 * 2.6 * (-0.5 * ((t - 0.079) / 0.056).powi(2)).exp();
+            + (3. + 10. * anchor) * (-0.5 * ((t - at) / (0.022 + 0.014 * anchor)).powi(2)).exp()
+            + before * 2.6 * (-0.5 * ((t - 0.079) / 0.056).powi(2)).exp();
         center * (1. - 0.324 * speed * smoother(t.abs(), 0.023, 0.198))
     });
     for i in 0..n {
         let w = amount
             * smoother(i as f64, 1., 4.)
             * smoother((n - i - 1) as f64, 1., 4.)
-            * (0.41 + 0.59 * turn);
+            * if g.place { 1. } else { 0.41 + 0.59 * turn };
         let target = std::array::from_fn(|k| {
             let v0 = axis(&v[i], k);
             let shift = sub(axis(&y[i], k), v0);
@@ -337,6 +371,15 @@ fn withdraw(a: &mut Body, trips: &[Trip], g: &Goal, at: f64, cfg: &Value) {
             )
         });
         apply_arm(&mut a.r[i], j, next);
+    }
+}
+
+/// Let the arm of every reach cancelled at this moment swing free again.
+pub(in crate::stride) fn release(a: &mut Body, trips: &[Trip], at: f64, cfg: &Value) {
+    for f in trips {
+        if f.item.cancel == at && f.incoming.abort && !f.shape.is_empty() {
+            withdraw(a, trips, &f.incoming, at, cfg)
+        }
     }
 }
 

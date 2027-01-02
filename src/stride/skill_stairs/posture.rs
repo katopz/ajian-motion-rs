@@ -1,6 +1,5 @@
-//! Free stair gait. Follow the pelvis and the upcoming support while leaving
+//! Free gait over stairs and trails. Follow the pelvis and the upcoming support while leaving
 //! the solved legs fixed. Random draws follow the controller's channel order.
-use super::Clock;
 use crate::{
     format::AjianError,
     linalg::{mul_mat, mv, tr, Mat3, Vec3},
@@ -14,30 +13,74 @@ use crate::{
         weights::group,
     },
 };
-use serde_json::Value;
 
-fn forecast(c: &Clock, response: f64) -> (Col, [Col; 5]) {
+/// What the walker is stepping over, sampled on its clock.
+pub(in crate::stride) enum Ground<'a> {
+    Flight {
+        up: bool,
+        run: bool,
+        surround: &'a [f64],
+    },
+    #[cfg(feature = "skills-terrain")]
+    Trail { grade: &'a [f64], care: &'a [f64] },
+}
+/// How far the upper body follows. `carry` holds it back, `focus` turns the eyes.
+pub(in crate::stride) struct Follow {
+    pub response: f64,
+    pub carry: f64,
+    pub focus: f64,
+}
+impl Follow {
+    pub fn response(response: f64) -> Self {
+        Self {
+            response,
+            carry: 0.,
+            focus: 1.,
+        }
+    }
+}
+
+fn forecast(a: &State, ground: &Ground<'_>) -> (Col, [Col; 5]) {
     let net = group("free_posture");
     let coeff = net.arr("coeff");
-    let which = if c.sign > 0. { 3 } else { 4 } + 2 * c.run as usize;
-    let surround = smooth(&c.surround, 0.167 * c.a.p.hz);
-    let amp = surround
-        .iter()
-        .map(|&x| {
-            let intensity = 0.598 + 0.402 * x;
-            (if c.run != 0. {
-                intensity * x
-            } else {
-                intensity
-            }) * response
-        })
-        .collect();
-    let channels = ["delta", "neckDiff", "elbow", "dominance", "lateral"].map(|label| {
-        let j = net.text("labels").iter().position(|v| v == label).unwrap();
-        let (base, target) = (coeff.row(0)[j], coeff.row(which)[j]);
-        surround.iter().map(|&w| mix(base, target, w)).collect()
-    });
-    (amp, channels)
+    let column = |label: &str| {
+        let j = net.text("labels").iter().position(|v| v == label);
+        j.expect("posture channel")
+    };
+    let labels = ["delta", "neckDiff", "elbow", "dominance", "lateral"].map(column);
+    match *ground {
+        Ground::Flight { up, run, surround } => {
+            let which = if up { 3 } else { 4 } + 2 * run as usize;
+            let surround = smooth(surround, 0.167 * a.p.hz);
+            let amount = |x: &f64| {
+                let v = 0.598 + 0.402 * x;
+                if run {
+                    v * x
+                } else {
+                    v
+                }
+            };
+            let channels = labels.map(|j| {
+                let (base, target) = (coeff.row(0)[j], coeff.row(which)[j]);
+                surround.iter().map(|&w| mix(base, target, w)).collect()
+            });
+            (surround.iter().map(amount).collect(), channels)
+        }
+        #[cfg(feature = "skills-terrain")]
+        Ground::Trail { grade, care } => {
+            let weights = |x: &f64| {
+                let (high, low) = (ease(*x, 0.005, 0.181), ease(-x, 0.005, 0.228));
+                [1. - high - low, high, low]
+            };
+            let channels = labels.map(|j| {
+                let fit = [0, 1, 2].map(|i| coeff.row(i)[j]);
+                let blend = |x| crate::linalg::dot3(weights(x), fit);
+                grade.iter().map(blend).collect()
+            });
+            let amount = |x: &f64| 0.651 + 0.349 * x.clamp(0., 1.);
+            (care.iter().map(amount).collect(), channels)
+        }
+    }
 }
 fn noise(a: &State, rng: &mut Generator, width: f64) -> Col {
     time_noise(&a.t, rng, width, 0.83, 0.)
@@ -60,21 +103,24 @@ fn pitch(v: Vec3) -> f64 {
 }
 
 #[allow(clippy::approx_constant)] // Upstream uses 3.14 as a fitted slope.
-pub(super) fn adjust(
-    c: &Clock,
+pub(in crate::stride) fn adjust(
+    a: &State,
     r: &mut World,
-    _cfg: &Value,
-    response: f64,
+    ground: &Ground<'_>,
+    follow: &Follow,
 ) -> Result<(), AjianError> {
-    if response == 0. {
+    if !(0.0..=1.18).contains(&follow.response)
+        || !(0.0..=1.).contains(&follow.carry)
+        || !(0.0..=1.24).contains(&follow.focus)
+    {
+        return refuse("Free terrain response out of range");
+    }
+    if follow.response == 0. || follow.carry == 1. {
         return Ok(());
     }
-    if !(0.0..=1.18).contains(&response) {
-        return refuse("Free stair response out of range");
-    }
-    let a = &c.a;
     let mut rng = Generator::from_seed(a.p.seed.wrapping_add(5643));
-    let (amp, [delta, neck, elbow, dominance, lateral]) = forecast(c, response);
+    let (intensity, [delta, neck, elbow, dominance, lateral]) = forecast(a, ground);
+    let amp = a.col(|i| intensity[i] * follow.response * (1. - follow.carry));
     let q = |v: &Col, d: f64| smooth(v, d * a.p.hz);
     let waist = a.col(|i| {
         let raw = add(mv(&r[i][1], bone(2)), mv(&r[i][2], bone(3)));
@@ -109,8 +155,20 @@ pub(super) fn adjust(
     let tilt = a.col(|i| amp[i] * (0.113 * (waist[i] - torso[i]) + 0.011 * lean[i]));
     let ahead = a.shift(&torso, 0.087);
     let smoothed = q(&n, 0.099);
-    let early = a.shift(&c.surround, 0.453);
-    let late = a.shift(&c.surround, -0.037);
+    let scout = match *ground {
+        Ground::Flight { up, surround, .. } => {
+            let early = a.shift(surround, 0.453);
+            let late = a.shift(surround, -0.037);
+            let down = if up { -0.15 } else { 1. };
+            a.col(|i| 0.121 * (early[i] - late[i]) + 0.046 * down * surround[i])
+        }
+        #[cfg(feature = "skills-terrain")]
+        Ground::Trail { grade, care } => {
+            let early = a.shift(grade, 0.476);
+            let mean = smooth(grade, 0.27 * a.p.hz);
+            a.col(|i| -0.223 * (early[i] - mean[i]) + 0.039 * care[i])
+        }
+    };
     for (i, w) in r.iter_mut().enumerate() {
         let h = &a.r[i];
         extension(
@@ -130,9 +188,7 @@ pub(super) fn adjust(
         );
         let movement = amp[i] * 0.916 * (target - smoothed[i]);
         extension(&mut w[4], h, movement, 0.421 * yaw[i], 0.48 * tilt[i]);
-        let look = limit(head[i], -0.009, 0.418, 0.033)
-            + (0.121 * (early[i] - late[i])
-                + 0.046 * (if c.sign < 0. { 1. } else { -0.15 }) * c.surround[i]);
+        let look = limit(head[i], -0.009, 0.418, 0.033) + scout[i];
         let aim = limit(
             look + 0.206 * movement - 0.27 * arc[i] + 0.014 * scan[i],
             -0.078,
@@ -142,7 +198,7 @@ pub(super) fn adjust(
         extension(
             &mut w[5],
             h,
-            amp[i] * (aim - head[i]),
+            follow.focus * amp[i] * (aim - head[i]),
             0.129 * yaw[i],
             0.119 * tilt[i],
         );

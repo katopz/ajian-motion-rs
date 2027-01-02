@@ -6,6 +6,8 @@ use super::super::vectors::{
 };
 use super::super::{balance, feet, pose, skill_hike, skill_route};
 use super::clock::Clock;
+#[cfg(feature = "skills-steps")]
+use super::posture;
 use super::{envelope, step_clearance};
 use crate::format::AjianError;
 use crate::linalg::{mul_mat, mv, tr};
@@ -139,6 +141,16 @@ pub(super) fn render(
     let (r, _) = lower(&mut c, swings, preload);
     finish(&mut c, r, |_, _| Ok(()))
 }
+#[cfg(feature = "skills-terrain")]
+pub(super) fn free_rows(
+    c: &mut Clock,
+    swings: [skill_route::Swing; 2],
+    preload: Col,
+    follow: &posture::Follow,
+) -> Result<Vec<Vec<f64>>, AjianError> {
+    let (r, _) = lower(c, swings, preload);
+    finish(c, r, |c, r| posture::adjust(&c.a, r, &c.ground(), follow))
+}
 fn lower(
     c: &mut Clock,
     mut swings: [skill_route::Swing; 2],
@@ -207,7 +219,8 @@ pub(super) fn step_rows(
     }
     finish(c, r, |c, r| {
         if mode != "StairAngle" {
-            super::posture::adjust(c, r, cfg, if fast { 0.838 } else { 1. })?;
+            let follow = posture::Follow::response(if fast { 0.838 } else { 1. });
+            posture::adjust(&c.a, r, &c.ground(), &follow)?;
         }
         if fast {
             super::energy::linked(c, r, cfg);

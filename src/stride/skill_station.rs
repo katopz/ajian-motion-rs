@@ -4,6 +4,8 @@ mod pivot;
 pub(super) use pivot::timings;
 mod response;
 mod side;
+#[cfg(feature = "skills-terrain")]
+pub(super) use side::step_aside;
 
 use super::feet::{rocker, smoother_min, soft_envelope, solve_legs, straight_hip, vertical};
 use super::signal::{gradient, gradient_step, interp, interpolate, Ends, PchipTable, Spline};

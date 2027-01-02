@@ -42,7 +42,15 @@ impl Shoe {
     }
 }
 
-pub(super) fn lateral(cfg: &Value) -> Result<Rows, AjianError> {
+pub(in crate::stride) fn lateral(cfg: &Value) -> Result<Rows, AjianError> {
+    let (rows, last) = step_aside(cfg)?;
+    if param(cfg, "forward", 0.) > 0. {
+        return super::super::skill_exit::sideways_forward(cfg, rows, last);
+    }
+    Ok(rows)
+}
+/// The side-step alone, and the time its last step peaks.
+pub(in crate::stride) fn step_aside(cfg: &Value) -> Result<(Rows, f64), AjianError> {
     let distance = param(cfg, "distance", 0.48);
     let (dist, rate) = (distance.abs(), distance.signum());
     let tempo = param(cfg, "tempo", 1.);
@@ -280,9 +288,5 @@ pub(super) fn lateral(cfg: &Value) -> Result<Rows, AjianError> {
     a.walkweight = g;
     a.armrest = Some(a.col(|i| 1. - arm[i]));
     a.rest_signal = Some(rest);
-    let rows = finish(a, feet, Support::Lateral);
-    if param(cfg, "forward", 0.) > 0. {
-        return super::super::skill_exit::sideways_forward(cfg, rows, last);
-    }
-    Ok(rows)
+    Ok((finish(a, feet, Support::Lateral), last))
 }

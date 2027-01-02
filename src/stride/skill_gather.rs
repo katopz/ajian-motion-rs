@@ -86,6 +86,11 @@ struct Journey {
 fn usable(g: &Goal) -> bool {
     !g.outer && !g.late
 }
+/// The arm flows through the contact instead of stopping at a point.
+fn is_flowing(cfg: &Value) -> bool {
+    cfg.get("ease_out").is_some()
+}
+/// As above, with a deeper lean for low items taken at a run.
 fn is_along(cfg: &Value) -> bool {
     cfg.get("late_reach").is_some()
 }
@@ -277,6 +282,9 @@ fn journey(base: &Body, cfg: &Value, parcels: &[Parcel]) -> Result<Journey, Ajia
             if is_along(cfg) {
                 along::recover_later(&mut next.body, &next.trips, at, cfg);
                 hands(&mut next);
+            } else if is_flowing(cfg) {
+                along::release(&mut next.body, &next.trips, at, cfg);
+                hands(&mut next);
             }
             current = next;
         }
@@ -396,7 +404,7 @@ pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
     }
     timeline.extend(revisions);
     timeline.sort_by(|x, y| x.1.total_cmp(&y.1));
-    let props = delivery::scene(&current, tables, is_along(cfg));
+    let props = delivery::scene(&current, tables, is_flowing(cfg));
     let rows = pass::finalize(&current.body, &reference)?;
     Ok(Response {
         rows,

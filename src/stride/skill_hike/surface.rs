@@ -21,6 +21,13 @@ impl Curve {
     }
 }
 
+/// `np.linspace`: the last value is exactly `hi`.
+#[cfg(feature = "skills-terrain")]
+fn linspace(lo: f64, hi: f64, n: usize) -> impl Iterator<Item = f64> {
+    let step = (hi - lo) / (n - 1) as f64;
+    (0..n).map(move |i| if i + 1 == n { hi } else { i as f64 * step + lo })
+}
+
 pub(super) struct Surface {
     profile: Curve,
     lane: Curve,
@@ -76,6 +83,27 @@ impl Surface {
             y += v * (-0.78 * dist.powf(1.38)).exp();
         }
         y
+    }
+    /// The walked lane with a margin, as a grid of heights in millimetres.
+    #[cfg(feature = "skills-terrain")]
+    pub fn relief(&self) -> Value {
+        let (lo, hi) = linspace(0., self.length, 240)
+            .map(|z| self.center(z))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                (lo.min(x), hi.max(x))
+            });
+        let (x0, x1, z0, z1) = (lo - 1.18, hi + 1.18, -1.175, self.length + 1.44);
+        let count = |span: f64, most: usize| ((span / 0.051).ceil() as usize).min(most);
+        let (nx, nz) = (count(x1 - x0, 180), count(z1 - z0, 470));
+        let heights: Vec<i64> = linspace(z0, z1, nz + 1)
+            .flat_map(|z| linspace(x0, x1, nx + 1).map(move |x| self.height([x, 0., z])))
+            .map(|y| (y * 1000.).round_ties_even() as i64)
+            .collect();
+        let still = [0, 0, 0, 0, 0, 0, 1];
+        serde_json::json!({"terrain":{"shape":"relief","parameter":1,"grid":{
+            "kind":"relief","name":"地面","x0":x0,"z0":z0,"nx":nx,"nz":nz,
+            "dx":(x1-x0)/nx as f64,"dz":(z1-z0)/nz as f64,"heights":heights},
+            "xyz_xyzw":[still,still]}})
     }
     pub fn camber(&self, [x, _, z]: Vec3, heading: f64) -> f64 {
         let dx = (self.height([x + 0.12, 0., z]) - self.height([x - 0.12, 0., z])) / 0.24;

@@ -530,7 +530,7 @@ fn prebalance(a: &mut State, path: &Path, feet: &mut [Foot; 2], hip: &[Mat3]) {
     }
 }
 
-fn render(mut a: State, p: Passage<'_>, mut feet: [Foot; 2]) -> Vec<Vec<f64>> {
+fn render(mut a: State, p: Passage<'_>, mut feet: [Foot; 2]) -> pose::Solved {
     let rolls = [p.lift(&a, &mut feet[0], -1.), p.lift(&a, &mut feet[1], 1.)];
     let hip = feet::straight_hip(&a);
     feet::vertical(&mut a, &feet, &hip);
@@ -573,10 +573,25 @@ fn render(mut a: State, p: Passage<'_>, mut feet: [Foot; 2]) -> Vec<Vec<f64>> {
     }
     pose::torso(&mut a, &mut r);
     pose::arms(&mut a, &mut r);
-    pose::Solved { a, r }.rows()
+    pose::Solved { a, r }
 }
 
 pub(super) fn hike(cfg: &Value) -> Result<Vec<Vec<f64>>, AjianError> {
+    Ok(trail(cfg)?.0.rows())
+}
+/// The same walk with a freely following upper body, and its ground.
+#[cfg(feature = "skills-terrain")]
+pub(super) fn free(
+    cfg: &Value,
+    follow: &super::skill_stairs::posture::Follow,
+) -> Result<(Vec<Vec<f64>>, Value), AjianError> {
+    use super::skill_stairs::posture::{adjust, Ground};
+    let (mut out, path, surface) = trail(cfg)?;
+    let (grade, care) = (&path.grade, &path.care);
+    adjust(&out.a, &mut out.r, &Ground::Trail { grade, care }, follow)?;
+    Ok((out.rows(), surface.relief()))
+}
+fn trail(cfg: &Value) -> Result<(pose::Solved, Path, Surface), AjianError> {
     let gait = skill_walk::gait(cfg)?;
     if gait.gait != GaitKind::Walk || !gait.burst.is_empty() || !gait.angles.is_empty() {
         return refuse("Hike requires walking with terrain steering");
@@ -609,5 +624,6 @@ pub(super) fn hike(cfg: &Value) -> Result<Vec<Vec<f64>>, AjianError> {
         ground,
         unload,
     };
-    Ok(render(a, passage, feet))
+    let out = render(a, passage, feet);
+    Ok((out, path, config.surface))
 }

@@ -81,7 +81,7 @@ fn intercept(a: &Body, g: &Goal, vessel: bool, targets: &mut [Target], cfg: &Val
             .max(smoother(u, -0.313, -0.036) * (1. - smoother(u, 0.057, 0.312)));
         target.load = target.load.max(w);
     }
-    if is_along(cfg) {
+    if is_flowing(cfg) {
         along::follow_arc(a, g, &mut path, cfg)
     }
     for ((v, p), w) in targets.iter_mut().zip(path).zip(weights) {
@@ -391,13 +391,17 @@ pub(super) fn reach_for(a: &mut Body, f: &mut Trip, cfg: &Value) {
         after_touch(a, f, d, &mut c)
     }
     prepare_swing(a, f);
-    if is_along(cfg) {
-        along::bring_arm(a, g, &mut c.flex, &mut c.close, cfg)
+    if is_flowing(cfg) {
+        along::bring_arm(g, d, &mut c.flex, &mut c.close, cfg)
     }
     let pace = g.speed.max(d.map_or(0., |g| g.speed));
     f.shape = apply(a, s, g.run, c, 0.014 + 0.043 * ease(pace, 2.071, 4.167));
-    if is_along(cfg) {
-        along::dynamic_hold(a, g, vessel, cfg)
+    if is_flowing(cfg) {
+        along::dynamic_hold(a, g, d, vessel, cfg);
+        along::fair_arm(a, g, cfg);
+        if let Some(d) = d {
+            along::fair_arm(a, d, cfg)
+        }
     }
 }
 

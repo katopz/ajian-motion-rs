@@ -159,18 +159,31 @@ pub(super) fn sideways_forward(
     rows: Vec<Vec<f64>>,
     peak: f64,
 ) -> Result<Vec<Vec<f64>>, AjianError> {
-    let distance = field(cfg, "distance", 0.);
     let forward = field(cfg, "forward", 0.);
     let heading = field(cfg, "heading", 0.);
     let turn = field(cfg, "turn", 0.);
-    let hz = field(cfg, "hz", 60.);
     let bearing = if turn == 0. {
         json!([])
     } else {
         json!([[0, heading], [0.8f64.min(1.48 / forward), heading + turn]])
     };
+    Ok(join(cfg, rows, peak, forward, bearing)?.0)
+}
+
+/// Leave a side-step over its planted foot and walk `length` along `bearing`.
+/// Also returns the time the first forward step takes.
+pub(super) fn join(
+    cfg: &Value,
+    rows: Vec<Vec<f64>>,
+    peak: f64,
+    length: f64,
+    bearing: Value,
+) -> Result<(Vec<Vec<f64>>, f64), AjianError> {
+    let distance = field(cfg, "distance", 0.);
+    let heading = field(cfg, "heading", 0.);
+    let hz = field(cfg, "hz", 60.);
     let travel = super::skill_route::travel(&json!({
-        "distance": forward, "speed":cfg["speed"],"seed":cfg["seed"].as_u64().unwrap_or(244)+11,
+        "distance": length, "speed":cfg["speed"],"seed":cfg["seed"].as_u64().unwrap_or(244)+11,
         "hz":cfg["hz"],"heading":heading,"wait":0.36,"settle":cfg["settle"],
         "left_lead":distance>0.,"stance":cfg["stance"],"life":cfg["life"],"bearing_profile":bearing,"version":cfg["version"]
     }))?;
@@ -243,9 +256,10 @@ pub(super) fn sideways_forward(
         }));
     }
     project(&mut roots, &mut world, &legs, &amount, hz);
-    Ok(roots
+    let rows = roots
         .into_iter()
         .zip(rig::pack(body(), &world))
         .map(|(p, q)| p.into_iter().chain(q.into_iter().flatten()).collect())
-        .collect())
+        .collect();
+    Ok((rows, rate))
 }

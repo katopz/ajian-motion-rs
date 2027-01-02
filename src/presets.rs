@@ -181,7 +181,11 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
         cfg!(feature = "skills-interaction"),
         &["door", "threshold", "drawer"],
     ),
-    ("terrain", cfg!(feature = "skills-terrain"), &[]),
+    (
+        "terrain",
+        cfg!(feature = "skills-terrain"),
+        &["terrain", "passby", "stridePick"],
+    ),
     ("seating", cfg!(feature = "skills-seating"), &[]),
     ("labor", cfg!(feature = "skills-labor"), &[]),
     ("ways", cfg!(feature = "skills-ways"), &[]),

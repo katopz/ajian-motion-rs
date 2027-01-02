@@ -43,6 +43,14 @@ fn single(cfg: &Value) -> Result<Response, AjianError> {
     let mut rows = rows(&mut c, cfg, cfg, "StairSingle")?;
     let events = regulate::single_cues(&c);
     regulate::regulate(&mut rows, &regulate::single_plan(&c), cfg)?;
+    Ok(Response {
+        rows,
+        events,
+        props: flight_props(&c),
+    })
+}
+
+pub(super) fn flight_props(c: &Clock) -> Value {
     // Drop the schedule's 19 padded contacts on each side of the clip.
     let path = &c.center[19..c.center.len() - 19];
     let half = path[path.len() - 1][0] * 0.5;
@@ -51,19 +59,14 @@ fn single(cfg: &Value) -> Result<Response, AjianError> {
         .iter()
         .map(|p| p[2] + 1.67)
         .fold((c.levels.len() - 2) as f64 * c.tread + 1.3, f64::max);
-    let props = ledges(
+    ledges(
         &c.levels,
         c.tread,
         lo,
         hi,
         1.69,
         Some((half, 1.98 + 2. * half.abs())),
-    );
-    Ok(Response {
-        rows,
-        events,
-        props,
-    })
+    )
 }
 
 fn branch(cfg: &Value, mode: &str, up: bool) -> Result<Branch, AjianError> {

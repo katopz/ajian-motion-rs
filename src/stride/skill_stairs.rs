@@ -6,7 +6,7 @@ mod energy;
 #[cfg(feature = "skills-steps")]
 mod landing;
 #[cfg(feature = "skills-steps")]
-mod posture;
+pub(super) mod posture;
 #[cfg(feature = "skills-steps")]
 mod regulate;
 #[cfg(feature = "skills-steps")]
@@ -42,6 +42,28 @@ pub(super) fn stairs(cfg: &Value) -> Result<Vec<Vec<f64>>, AjianError> {
     let (v, preload) = prepare(&mut c, cfg);
     let feet = [-1., 1.].map(|s| foot::stair_foot(&c, &v, s));
     legs::render(c, feet, preload)
+}
+/// The same flight with a freely following upper body, and its scenery.
+#[cfg(feature = "skills-terrain")]
+pub(super) fn free(
+    cfg: &Value,
+    follow: &posture::Follow,
+) -> Result<(Vec<Vec<f64>>, Value), AjianError> {
+    let mut c = clock::clock(cfg)?;
+    let (v, preload) = prepare(&mut c, cfg);
+    let feet = [-1., 1.].map(|s| foot::stair_foot(&c, &v, s));
+    let rows = legs::free_rows(&mut c, feet, preload, follow)?;
+    Ok((rows, steps::flight_props(&c)))
+}
+#[cfg(feature = "skills-steps")]
+impl Clock {
+    fn ground(&self) -> posture::Ground<'_> {
+        posture::Ground::Flight {
+            up: self.sign > 0.,
+            run: self.run != 0.,
+            surround: &self.surround,
+        }
+    }
 }
 fn prepare(c: &mut Clock, cfg: &Value) -> (Channels, Col) {
     let mut v = model::decode(c);

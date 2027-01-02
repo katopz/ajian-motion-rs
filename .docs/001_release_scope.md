@@ -162,5 +162,6 @@ daily-life actions, 45 solo actions and 9 field tasks), and the other
 controllers that `scripts/upstream.sh status` names. Picking an object up from
 the floor is refused, since no listed preset does so.
 
-Engine output and speed are unchanged, so the timings, the
-chart and the example page (labelled 6.5.0) stay as they were.
+Engine output and speed are unchanged, so the timings and the
+chart stay as they were. The example page was rebuilt with the 6.5.1 engine. Its
+recorded clips are identical to the ones in the 6.5.0 page.

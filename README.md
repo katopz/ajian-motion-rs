@@ -124,6 +124,23 @@ const { clip, refusal } = engine({ gait: "run", speed: 3.4, seconds: 4, turn: 60
 
 It needs WebAssembly SIMD, which every current browser has.
 
+## What changed from 6.5.0 to 6.5.1
+
+| | 6.5.0 | 6.5.1 |
+|---|---|---|
+| listed presets | 200 | 500 |
+| retired ids, still accepted | 0 | 11 |
+| presets this port generates | 120 | 163, plus 4 retired |
+| gaits, routes, scenes, reconstructions, `--vrm` | | same bytes |
+| settings of the 189 presets in both | | same; only names and titles were edited |
+| upstream controllers in `skills65/engine` | | same |
+| new upstream engine, `skills65/gift` | | 234 of the new presets, not ported yet |
+| speed of the default build | | same |
+
+`--find npc` lists the 180 daily-life actions. In the port, pickups can now bend
+below the waist (`pick/Low`) or take a supporting step (`pick/Lateral`), and a
+walking reach can be cancelled halfway (`pass/Abort`).
+
 ## How the port is checked
 
 The separate `scripts/sweep.py skills` comparison requires a binary built with

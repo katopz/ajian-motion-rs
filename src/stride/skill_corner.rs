@@ -19,8 +19,8 @@ use crate::{
     scipy_interp::cubic_spline_clamped,
 };
 use serde_json::{json, Value};
-mod score;
-mod swing;
+pub(super) mod score;
+pub(super) mod swing;
 
 pub(super) struct Corner {
     pub rows: Vec<Col>,
@@ -29,13 +29,15 @@ pub(super) struct Corner {
     pub path: Vec<Vec3>,
     pub events: Vec<(String, f64)>,
 }
-struct Bend {
-    centre: f64,
-    width: f64,
-    turn: f64,
-    apex: f64,
+/// The requested turn: times in seconds, angles in degrees.
+pub(super) struct Bend {
+    pub centre: f64,
+    pub width: f64,
+    pub turn: f64,
+    pub apex: f64,
 }
-struct Prior {
+/// What the fitted support odds say about the entry phase.
+pub(super) struct Prior {
     request: [f64; 5],
     weights: Col,
     confidence: f64,
@@ -104,7 +106,7 @@ fn design([s, a, g, d, b]: [f64; 5]) -> Col {
 }
 
 impl Prior {
-    fn measure(a: &State, q: &Bend) -> Self {
+    pub(super) fn measure(a: &State, q: &Bend) -> Self {
         let req = request(a, q);
         let [s, t, g, d, b] = req;
         let x = design([
@@ -149,8 +151,9 @@ impl Prior {
             old,
         }
     }
-    fn candidates(&self, q: &Bend) -> Col {
-        let mut shifts = vec![0.];
+    /// Phase shifts to try, each with the confidence it is taken with.
+    fn candidates(&self, q: &Bend) -> Vec<(f64, f64)> {
+        let mut shifts = vec![(0., self.confidence)];
         let side = if q.turn > 0. { 0.5 } else { 0. };
         let aim = |x: f64| {
             ring(
@@ -160,20 +163,21 @@ impl Prior {
         if self.confidence > 0.054 {
             let width = 0.054 + 0.047 * (1. - self.confidence);
             shifts.extend([
-                aim(self.guess) * self.confidence,
-                aim((self.guess - width).rem_euclid(1.)),
-                aim((self.guess + width).rem_euclid(1.)),
+                (aim(self.guess) * self.confidence, self.confidence),
+                (aim((self.guess - width).rem_euclid(1.)), 1.),
+                (aim((self.guess + width).rem_euclid(1.)), 1.),
             ]);
             if self.confidence < 0.64 {
-                shifts.push(aim(self.guess));
+                shifts.push((aim(self.guess), 1.));
             }
         } else if q.apex > 1.67 {
-            shifts
-                .extend([-0.131, 0.131].map(|d| aim((self.old - side - 0.254 + d).rem_euclid(1.))));
+            shifts.extend(
+                [-0.131, 0.131].map(|d| (aim((self.old - side - 0.254 + d).rem_euclid(1.)), 1.)),
+            );
         }
         shifts
     }
-    fn upper(&self, a: &mut State, q: &Bend) {
+    pub(super) fn upper(&self, a: &mut State, q: &Bend, confidence: f64) {
         let m = group("turn_upper");
         let req = std::array::from_fn(|i| self.request[i].clamp(m.vec("lo")[i], m.vec("hi")[i]));
         let mut x = design(req);
@@ -201,7 +205,7 @@ impl Prior {
         let [s, t, g, ..] = self.request;
         let gain = (0.151 + 0.849 * (1. - smoother(s, 1.82, 3.47)))
             * smoother(t, 0.155, 0.611)
-            * (0.659 + 0.341 * self.confidence)
+            * (0.659 + 0.341 * confidence)
             * (1. - 0.495 * smoother(g.abs(), 0.22, 0.59));
         for i in 0..a.n() {
             let t = a.t[i] - q.centre;
@@ -223,41 +227,76 @@ impl Prior {
     }
 }
 
-pub(super) fn solve(cfg: &Value) -> Result<Corner, AjianError> {
-    let speed = field(cfg, "speed", 1.34);
-    let v = |key| match field(cfg, key, 0.) {
-        0. => speed,
-        x => x,
-    };
-    let w = field(cfg, "duration", 1.287);
-    let before = field(cfg, "turn_at", 2.) - 0.5 * w;
-    let after = field(cfg, "seconds", 4.) - field(cfg, "turn_at", 2.) - 0.5 * w;
-    let t = before + 0.5 * w;
-    let turn = field(cfg, "angle", 0.);
-    let apex = v("apex");
-    let exit = v("exit");
+/// Solve every distinct entry phase and keep the cheapest. `again` rebuilds the
+/// clock with a phase shift; `body` returns the solved motion and its cost.
+pub(super) fn select<T>(
+    first: State,
+    prior: &Prior,
+    q: &Bend,
+    apart: f64,
+    again: impl Fn(f64) -> Result<State, AjianError>,
+    body: impl Fn(State, f64, f64) -> Result<(f64, T), AjianError>,
+) -> Result<T, AjianError> {
+    let mut first = Some(first);
+    let mut seen = Col::new();
+    let mut best = None;
+    let mut low = f64::INFINITY;
+    for (shift, confidence) in prior.candidates(q) {
+        if seen.iter().any(|&s| ring(shift - s).abs() < apart) {
+            continue;
+        }
+        seen.push(shift);
+        let a = match first.take() {
+            Some(a) => a,
+            None => again(shift)?,
+        };
+        let (cost, motion) = body(a, shift, confidence)?;
+        if cost < low {
+            low = cost;
+            best = Some(motion);
+        }
+    }
+    best.ok_or(AjianError::Arithmetic("No finite turning trajectory"))
+}
+
+/// One bend from motion intent.
+pub(super) struct Request {
+    pub enter: f64,
+    pub exit: f64,
+    pub apex: f64,
+    pub turn: f64,
+    pub width: f64,
+    pub before: f64,
+    pub after: f64,
+}
+
+/// `cfg` holds the walk settings every bend shares.
+pub(super) fn bend(p: &Request, cfg: &Value) -> Result<Corner, AjianError> {
+    let w = p.width;
+    let t = p.before + 0.5 * w;
+    let heading = field(cfg, "heading", 0.);
     let q = Bend {
         centre: t,
         width: w,
-        turn,
-        apex,
+        turn: p.turn,
+        apex: p.apex,
     };
-    let mut gait = skill_walk::gait(
-        &json!({"gait":"mix","version":"D_multi","seconds":before+w+after,"hz":cfg["hz"],"speed":speed,"seed":cfg["seed"],"phase":cfg["phase"],"life":cfg["life"]}),
-    )?;
+    let mut gait = skill_walk::gait(cfg)?;
+    gait.seconds = p.before + w + p.after;
+    gait.speed = p.enter;
     gait.angles = vec![
-        [t - 0.5 * w, 0.],
-        [t - 0.31 * w, 0.106 * turn],
-        [t, 0.5 * turn],
-        [t + 0.31 * w, 0.894 * turn],
-        [t + 0.5 * w, turn],
+        [t - 0.5 * w, heading],
+        [t - 0.31 * w, heading + 0.106 * p.turn],
+        [t, heading + 0.5 * p.turn],
+        [t + 0.31 * w, heading + 0.894 * p.turn],
+        [t + 0.5 * w, heading + p.turn],
     ];
     gait.speeds = vec![
-        [t - 0.70 * w, speed],
-        [t - 0.048 * w, apex],
-        [t + 0.65 * w, exit],
+        [t - 0.70 * w, p.enter],
+        [t - 0.048 * w, p.apex],
+        [t + 0.65 * w, p.exit],
     ];
-    if speed.max(apex).max(exit) > 3.76 {
+    if p.enter.max(p.apex).max(p.exit) > 3.76 {
         gait.burst = gait
             .speeds
             .iter()
@@ -270,49 +309,57 @@ pub(super) fn solve(cfg: &Value) -> Result<Corner, AjianError> {
             .collect();
     }
     let mut prior = None;
-    let initial = phase::with_phase(gait.clone(), &[], |a| prior = Some(Prior::measure(a, &q)))?;
+    let first = phase::with_phase(gait.clone(), &[], |a| prior = Some(Prior::measure(a, &q)))?;
     let prior = prior.expect("initialized clock");
-    let mut first = Some(initial);
-    let mut seen = Col::new();
-    let mut best = None;
-    let mut low = f64::INFINITY;
-    for shift in prior.candidates(&q) {
-        if seen.iter().any(|&s| ring(shift - s).abs() < 0.012) {
-            continue;
-        }
-        seen.push(shift);
-        let mut a = if let Some(a) = first.take() {
-            a
-        } else {
-            phase::with_phase(gait.clone(), &[], |a| {
-                for v in &mut a.phi {
-                    *v += shift;
-                }
-            })?
-        };
-        prior.upper(&mut a, &q);
+    let again = |shift: f64| {
+        phase::with_phase(gait.clone(), &[], |a| {
+            for v in &mut a.phi {
+                *v += shift;
+            }
+        })
+    };
+    select(first, &prior, &q, 0.012, again, |mut a, shift, _| {
+        prior.upper(&mut a, &q, prior.confidence);
         let (mut r, feet) = feet::adjusted_legs(&mut a, swing::repair);
         pose::torso(&mut a, &mut r);
         pose::arms(&mut a, &mut r);
         let mut rows = pose::Solved::pack_rows(&a, &r);
         normalize(&mut rows)?;
         let cost = score::risk(&a, &q, &prior, &feet, &rows, shift);
-        if cost < low {
-            low = cost;
-            let w = a.window.clone();
-            best = Some(Corner {
-                rows,
-                heading: a.heading[w.clone()].to_vec(),
-                v: a.v[w.clone()].to_vec(),
-                path: a.path[w].to_vec(),
-                events: vec![
-                    ("进弯前".into(), before - 0.302),
-                    ("开始转向".into(), before),
-                    ("换重心".into(), t),
-                    ("出弯".into(), before + q.width),
-                ],
-            });
-        }
-    }
-    best.ok_or(AjianError::Arithmetic("No finite turning trajectory"))
+        let w = a.window.clone();
+        let corner = Corner {
+            rows,
+            heading: a.heading[w.clone()].to_vec(),
+            v: a.v[w.clone()].to_vec(),
+            path: a.path[w].to_vec(),
+            events: vec![
+                ("进弯前".into(), p.before - 0.302),
+                ("开始转向".into(), p.before),
+                ("换重心".into(), t),
+                ("出弯".into(), p.before + q.width),
+            ],
+        };
+        Ok((cost, corner))
+    })
+}
+
+/// The bend of a moving pickup.
+pub(super) fn solve(cfg: &Value) -> Result<Corner, AjianError> {
+    let speed = field(cfg, "speed", 1.34);
+    let v = |key| match field(cfg, key, 0.) {
+        0. => speed,
+        x => x,
+    };
+    let (width, at) = (field(cfg, "duration", 1.287), field(cfg, "turn_at", 2.));
+    let p = Request {
+        enter: speed,
+        exit: v("exit"),
+        apex: v("apex"),
+        turn: field(cfg, "angle", 0.),
+        width,
+        before: at - 0.5 * width,
+        after: field(cfg, "seconds", 4.) - at - 0.5 * width,
+    };
+    let walk = json!({"gait":"mix","version":"D_multi","hz":cfg["hz"],"seed":cfg["seed"],"phase":cfg["phase"],"life":cfg["life"]});
+    bend(&p, &walk)
 }

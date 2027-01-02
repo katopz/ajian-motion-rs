@@ -10,16 +10,32 @@ mod balance;
 mod banking;
 mod changes;
 mod course;
+#[cfg(feature = "skills-daily")]
+mod daily;
 mod events;
 mod feet;
+#[cfg(feature = "skills-freight")]
+mod freight;
 mod inference;
 mod kernels;
+#[cfg(feature = "skills-labor")]
+mod labor;
+#[cfg(feature = "skills-obstacle")]
+mod obstacle;
 mod phase;
 mod pose;
 mod running;
+#[cfg(feature = "skills-seating")]
+mod seating;
 mod signal;
 #[cfg(feature = "skills-air")]
 mod skill_air;
+#[cfg(any(
+    feature = "skills-ways",
+    feature = "skills-freight",
+    feature = "skills-solo"
+))]
+mod skill_cut;
 #[cfg(feature = "skills-interaction")]
 mod skill_door;
 #[cfg(feature = "skills-interaction")]
@@ -58,16 +74,6 @@ mod skill_station;
 mod skill_walk;
 #[cfg(feature = "skills-move")]
 mod skills;
-#[cfg(feature = "skills-daily")]
-mod daily;
-#[cfg(feature = "skills-freight")]
-mod freight;
-#[cfg(feature = "skills-labor")]
-mod labor;
-#[cfg(feature = "skills-obstacle")]
-mod obstacle;
-#[cfg(feature = "skills-seating")]
-mod seating;
 #[cfg(feature = "skills-solo")]
 mod solo;
 #[cfg(feature = "skills-sports")]

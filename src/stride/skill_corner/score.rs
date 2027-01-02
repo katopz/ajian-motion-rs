@@ -10,7 +10,7 @@ fn energy(p: &[f64], phase: f64) -> f64 {
         .max(0.002)
         .ln()
 }
-pub(super) fn risk(
+pub(in crate::stride) fn risk(
     a: &State,
     q: &Bend,
     prior: &Prior,

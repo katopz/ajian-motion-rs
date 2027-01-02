@@ -36,6 +36,12 @@ pub(super) fn field(
 }
 
 pub(super) fn course_state(cfg: &Value) -> Result<State, AjianError> {
+    let (p, powers) = course_plan(cfg)?;
+    course::skill_time(&p, &powers)
+}
+
+/// The settings of a course, and the effort each level asks for.
+pub(super) fn course_plan(cfg: &Value) -> Result<(Gait, Vec<Option<f64>>), AjianError> {
     let mut spec = cfg.clone();
     let Some(obj) = spec.as_object_mut() else {
         return refuse("Expected course parameters");
@@ -75,7 +81,7 @@ pub(super) fn course_state(cfg: &Value) -> Result<State, AjianError> {
         pickup: field(cfg, "pickup", 1.0, 0.54, 1.55)?,
         readiness: field(cfg, "readiness", 1.0, 0.0, 1.15)?,
     });
-    course::skill_time(&p, &powers)
+    Ok((p, powers))
 }
 
 struct Travel {

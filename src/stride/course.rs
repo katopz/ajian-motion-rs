@@ -362,7 +362,11 @@ pub(super) fn skill_time(p: &Gait, powers: &[Option<f64>]) -> Result<State, Ajia
     timeline(timed, ramps, stops)
 }
 
-fn timeline(timed: Gait, ramps: Vec<Ramp>, stops: Vec<Stop>) -> Result<State, AjianError> {
+pub(super) fn timeline(
+    timed: Gait,
+    ramps: Vec<Ramp>,
+    stops: Vec<Stop>,
+) -> Result<State, AjianError> {
     let mut a = begin(timed)?;
     a.ramps = ramps;
     a.stops = stops;

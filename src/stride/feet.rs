@@ -271,6 +271,30 @@ pub(super) fn bend_chain(hip: Vec3, goal: Vec3, hint: Vec3, a: f64, b: f64) -> (
     )
 }
 
+/// Knee flexion that reaches the planned ankle from a pelvis at `height`.
+#[cfg(any(
+    feature = "skills-ways",
+    feature = "skills-freight",
+    feature = "skills-solo"
+))]
+pub(super) fn knee_at(
+    a: &State,
+    f: &Foot,
+    hip: &[Mat3],
+    j: usize,
+    height: &[f64],
+    [lo, hi]: [f64; 2],
+) -> Col {
+    let (up, low) = (length(bone(j + 1)), length(bone(j + 2)));
+    a.col(|i| {
+        let pelvis = [a.root[i][0], height[i], a.root[i][2]];
+        let d = sub(f.ank[i], add(pelvis, mv(&hip[i], bone(j))));
+        ((dot3(d, d) - up * up - low * low) / (2. * up * low))
+            .clamp(lo, hi)
+            .acos()
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn place_leg(
     row: &mut [Mat3; 87],

@@ -2,7 +2,7 @@
 //! correction between the incoming swing and its next support.
 use super::*;
 
-pub(super) fn repair(a: &State, feet: &mut [Foot; 2]) {
+pub(in crate::stride) fn repair(a: &State, feet: &mut [Foot; 2]) {
     let hz = a.p.hz;
     let z = smooth(
         &a.col(|i| mv(&tr(&a.r[i]), sub(feet[1].ank[i], feet[0].ank[i]))[2]),

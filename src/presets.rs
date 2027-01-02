@@ -265,7 +265,7 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
         ],
     ),
     ("labor", cfg!(feature = "skills-labor"), &["carry"]),
-    ("ways", cfg!(feature = "skills-ways"), &[]),
+    ("ways", cfg!(feature = "skills-ways"), &["ways"]),
     (
         "obstacle",
         cfg!(feature = "skills-obstacle"),

@@ -88,6 +88,14 @@ fn move_table(name: &str) -> Option<&'static Group> {
         "wall_release" => table!("WallRelease/frame"),
         #[cfg(feature = "skills-obstacle")]
         "entry_pass" => table!("EntryGate/passing"),
+        #[cfg(any(
+            feature = "skills-ways",
+            feature = "skills-freight",
+            feature = "skills-solo"
+        ))]
+        "redirect" => table!("M9/transition"),
+        #[cfg(feature = "skills-ways")]
+        "restart" => table!("M10/restart"),
         #[cfg(feature = "skills-interaction")]
         "door" => table!("I4/door"),
         #[cfg(feature = "skills-interaction")]

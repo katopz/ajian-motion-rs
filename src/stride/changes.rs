@@ -13,7 +13,7 @@ use super::vectors::{
     add, blend, ease, limit, mix, mix3, ry, scale, smooth, smooth3, smoother, softplus, sub, turned,
 };
 use super::vectors::{xyz, World, RAD};
-use crate::linalg::{mul_mat, mv, Vec3};
+use crate::linalg::{mul_mat, mv, Mat3, Vec3};
 
 /// `phase.limit` at its default softness.
 fn bounded(v: f64, lo: f64, hi: f64) -> f64 {
@@ -596,21 +596,33 @@ pub fn finish(a: State) -> Solved {
     finish_with_feet(a).0
 }
 
-pub(super) fn finish_with_feet(mut a: State) -> (Solved, [Foot; 2]) {
+pub(super) fn finish_with_feet(a: State) -> (Solved, [Foot; 2]) {
+    finish_around(a, |_, _| {}, |a, feet, hip, _| joint_solve(a, feet, hip))
+}
+
+/// `finish` with its own swing and height: `swing` edits the planned feet, and
+/// `load` settles `a.desired` and the knees under the highest reachable pelvis.
+pub(super) fn finish_around(
+    mut a: State,
+    swing: impl FnOnce(&State, &mut [Foot; 2]),
+    load: impl FnOnce(&mut State, &mut [Foot; 2], &[Mat3], &[f64]),
+) -> (Solved, [Foot; 2]) {
     let mut feet = [shoe(&a, -1.0), shoe(&a, 1.0)];
+    swing(&a, &mut feet);
     let hip = straight_hip(&a);
     let mut r = world(a.n());
     for (r, hip) in r.iter_mut().zip(&hip) {
         r[1] = *hip;
     }
-    vertical(&mut a, &feet, &hip);
+    let over = vertical(&mut a, &feet, &hip);
+    let top = a.col(|i| a.desired[i] - over[i]);
     // Bias the mean, keep the phase-dependent compression and flight.
     let mean = smooth(&a.desired, a.p.hz * 0.108);
     a.desired = a.col(|i| {
         let aim = 0.885 - a.low_hip[i];
         a.desired[i] + a.lean_w[i] * limit(aim - mean[i], -0.089, 0.082, 0.016) * 0.63
     });
-    joint_solve(&mut a, &mut feet, &hip);
+    load(&mut a, &mut feet, &hip, &top);
     solve_legs(&a, &feet, &mut r);
     torso(&mut a, &mut r);
     response(&a, &mut r);

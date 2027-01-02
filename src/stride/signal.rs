@@ -34,6 +34,36 @@ pub fn time_noise(x: &[f64], keys: &mut Generator, grain: f64, sd: f64, offset: 
     x.iter().map(|v| spline.eval(*v) * sd).collect()
 }
 
+/// `scipy.fft.idct(terms, n=n, axis=0, norm='ortho')` of a row-major table with
+/// one row of `width` columns per cosine; cosines past the table are zero.
+#[cfg(any(
+    feature = "skills-ways",
+    feature = "skills-freight",
+    feature = "skills-solo"
+))]
+pub(super) fn idct(terms: &[f64], width: usize, n: usize) -> Vec<Vec<f64>> {
+    let size = n as f64;
+    (0..n)
+        .map(|x| {
+            let wave = |m: usize| match m {
+                0 => 1. / size.sqrt(),
+                _ => {
+                    let turn = (m * (2 * x + 1)) as f64 / (2. * size);
+                    (2. / size).sqrt() * (std::f64::consts::PI * turn).cos()
+                }
+            };
+            let mut row = vec![0.; width];
+            for (m, term) in terms.chunks_exact(width).enumerate() {
+                let w = wave(m);
+                for (out, term) in row.iter_mut().zip(term) {
+                    *out += w * term;
+                }
+            }
+            row
+        })
+        .collect()
+}
+
 /// `np.interp(x, xp, fp)` at one point.
 pub fn interp(x: f64, xp: &[f64], fp: &[f64]) -> f64 {
     let n = xp.len();

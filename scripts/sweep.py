@@ -7,7 +7,7 @@ refusals.
 
     scripts/upstream.sh oracle    # upstream at the pin, and its Python, in .raw/
     cargo build --release --features skills-move
-    .raw/ajian-venv/bin/python scripts/sweep.py skills   # 29 built-in move presets
+    .raw/ajian-venv/bin/python scripts/sweep.py skills   # built-in move presets
     cargo build --release --features skills-actions
     .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
     cargo build --release --features skills-air
@@ -19,7 +19,7 @@ refusals.
     cargo build --release --features skills-traversal
     .raw/ajian-venv/bin/python scripts/sweep.py traversal  # vault, flight, wallLand and absorb
     cargo build --release --features skills-steps
-    .raw/ajian-venv/bin/python scripts/sweep.py steps    # seven stair presets
+    .raw/ajian-venv/bin/python scripts/sweep.py steps    # stairFlow, quickSteps and sprintSteps
     cargo build --release --bins --examples
     .raw/ajian-venv/bin/python scripts/sweep.py 0 2000              # every lane
     .raw/ajian-venv/bin/python scripts/sweep.py scenes,check 0 500  # seeds of these lanes
@@ -37,7 +37,7 @@ Lanes:
               current movement/ modules (the port's `legacy_gait` example binary)
     presets   `--find --show --describe`, and `--preset --generate --set` up to
               where the controller would start
-    expanded  the 30 clips that 6.5 added, through `--check` and `--input`
+    expanded  the 30 clips that 6.5.0 added, through `--check` and `--input`
     args      random command lines: usage errors match in full
     vrm       `--vrm` retargets
 
@@ -855,8 +855,8 @@ def pose_bytes(data):
     return prefix + marker + rows + end + rest
 
 
-INTERACTION = {"door": 4, "threshold": 3, "drawer": 3}
-PICKUP = {"pick": 4, "pass": 5, "along": 2, "gather": 16}
+INTERACTION = {"door": 7, "threshold": 3, "drawer": 6}
+PICKUP = {"pick": 6, "pass": 7, "along": 2, "gather": 16}
 
 
 def pickup_bytes(data):
@@ -907,9 +907,9 @@ def skills(family):
 
     keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
     count = {
-        **INTERACTION, **PICKUP, "move": 29, "cover": 4, "balance": 11, "regain": 2,
-        "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 3,
-        "jump": 3, "cross": 3, "vault": 3, "flight": 15, "wallLand": 2, "absorb": 1,
+        **INTERACTION, **PICKUP, "move": 41, "cover": 6, "balance": 19, "regain": 2,
+        "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 7,
+        "jump": 6, "cross": 5, "vault": 5, "flight": 18, "wallLand": 3, "absorb": 1,
     }[family]
     if len(keys) != count:
         sys.exit(f"expected {count} {family} presets, found {len(keys)}")
@@ -917,8 +917,11 @@ def skills(family):
     with tempfile.TemporaryDirectory() as directory:
         for key in keys:
             target = Path(directory) / (key.split("/")[1] + ".json")
-            subprocess.run([BIN, "--preset", key, "--out", target],
-                           stdout=subprocess.DEVNULL, check=True)
+            done = subprocess.run([BIN, "--preset", key, "--out", target], capture_output=True,
+                                  text=True, encoding="utf-8")
+            if done.returncode:
+                print(key, "refused:", last_line(done.stderr))
+                continue
             expected = json.dumps(solve.clip(key, {}), separators=(",", ":"),
                                   default=solve.as_json, allow_nan=False).encode()
             actual = target.read_bytes()

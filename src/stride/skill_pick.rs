@@ -44,6 +44,7 @@ struct Acquire {
     before: f64,
     after: f64,
     life: f64,
+    hip_hinge: f64,
     seed: u64,
     hz: u64,
 }
@@ -136,6 +137,13 @@ struct Plan {
     high: f64,
     side: f64,
     near: f64,
+    /// How far the target sits below the waist, then below the knee.
+    down: f64,
+    floor: f64,
+    /// Length of the supporting step and its blend weight.
+    step: f64,
+    far: f64,
+    reach: f64,
     query: [f64; 18],
     given: Col,
     t: Col,
@@ -193,35 +201,49 @@ impl Plan {
         let side = ease(az, 0.184, 1.43);
         let reach = (goal[0] - 0.107).hypot(goal[2] - 0.023) + 0.042 * side;
         let near = 1. - ease(reach, 0.368, 0.576);
-        let query = reach_coords(y, side, near, p.urgency, 0.);
+        let down = ease(0.937 - y, 0., 0.728);
+        let floor = ease(0.563 - y, 0., 0.451);
+        let query = reach_coords(y.clamp(0.36, 1.61), side, near, p.urgency, 0.);
         let given = reach_parameters(&query);
         let placing = p.action == "put";
         let stow = p.action == "stow";
         let hz = p.hz as f64;
-        // These built-ins all stay on the starting footprint. Refuse a
-        // future walking or low target rather than stretch a planted arm.
+        // Nothing built in reaches the floor. There the knee has to make way
+        // for the arm, so refuse rather than let them cross.
+        if floor >= 0.047 {
+            return Err(AjianError::Message(
+                "Pickup from the floor is not ported".into(),
+            ));
+        }
         let dist = reach
-            - (0.449 - 0.026 * high + 0.043 * side - 0.009 * f64::from(vessel))
+            - (0.449 + 0.051 * down - 0.026 * high - 0.067 * floor + 0.043 * side
+                - 0.009 * f64::from(vessel))
             - 0.358 * p.stagger;
         let step = (0.027 + (1.004 * dist).max(0.) + 0.268 * given[7]) * ease(dist, -0.023, 0.119)
             + 0.017 * ease(dist + 0.236 * p.urgency, 0.068, 0.282);
-        if y < 0.937 || step >= 0.049 {
-            return Err(AjianError::Message(
-                "Pickup requires a different support stance".into(),
-            ));
-        }
+        let step = if step < 0.049 { 0. } else { step.min(0.483) };
+        let far = ease(step, 0.04, 0.367);
         let base = 0.558
             + 0.068 * f64::from(placing)
             + 0.052 * f64::from(stow)
+            + 0.176 * far
             + 0.054 * side
-            + 0.183 * high;
+            + 0.183 * high
+            + 0.232 * down
+            + 0.371 * floor;
         let rate = p.pace * (1. + 0.257 * p.urgency);
-        let back = (0.604 + 0.131 * f64::from(placing) + 0.169 * high) / rate;
+        let back = (0.604
+            + 0.224 * far
+            + 0.251 * down
+            + 0.258 * floor
+            + 0.131 * f64::from(placing)
+            + 0.169 * high)
+            / rate;
         let on = (hz * p.before).round_ties_even() / hz;
         let grasp = (hz * (on + base / rate)).round_ties_even() as usize;
         let c = grasp as f64 / hz;
         let d = c - on;
-        let extra = if stow { 0.932 } else { 0.217 } / rate;
+        let extra = if stow { 0.932 + 0.225 * far } else { 0.217 } / rate;
         let (base, feet) = standing(
             &json!({"seconds":c+back+extra+p.after,"hz":p.hz,"seed":p.seed,
         "life":p.life*0.787,"stance":p.width,"stagger":p.stagger,"support":-0.011}),
@@ -275,6 +297,11 @@ impl Plan {
             high,
             side,
             near,
+            down,
+            floor,
+            step,
+            far,
+            reach,
             query,
             given,
             t,
@@ -293,22 +320,33 @@ impl Plan {
     }
     fn events(&self) -> Value {
         let mut events = vec![
-            json!(["看向目标", (self.on - 0.26 - 0.12 * self.high).max(0.)]),
-            json!([
+            ("看向目标", (self.on - 0.26 - 0.12 * self.high).max(0.)),
+            (
                 if self.placing { "送出" } else { "伸手" },
-                (self.on - 0.124 * self.high).max(0.016)
-            ]),
-            json!([if self.placing { "放下" } else { "拾起" }, self.c]),
-            json!([
-                if self.placing { "离手" } else { "回收" },
-                self.c + 0.233 * self.back
-            ]),
+                (self.on - 0.124 * self.high).max(0.016),
+            ),
         ];
-        if self.stow {
-            events.push(json!(["收到腰侧", self.c + 1.065 * self.back]));
+        if self.step > 0.041 {
+            events.push(("补步", self.on + 0.071 * self.d));
         }
-        events.push(json!(["回稳", self.c + self.back + self.extra]));
-        Value::Array(events)
+        events.push((if self.placing { "放下" } else { "拾起" }, self.c));
+        events.push((
+            if self.placing { "离手" } else { "回收" },
+            self.c + 0.233 * self.back,
+        ));
+        if self.stow {
+            events.push(("收到腰侧", self.c + 1.065 * self.back));
+        }
+        events.push(("回稳", self.c + self.back + self.extra));
+        events.sort_by(|a, b| a.1.total_cmp(&b.1));
+        json!(events)
+    }
+    /// Progress of the supporting foot, out and back.
+    fn swing(&self, dt: f64) -> (f64, f64) {
+        (
+            lin(dt, -1.166 * self.d + 0.015, -0.224 * self.d),
+            lin(dt, 0.456 * self.back, 1.157 * self.back),
+        )
     }
     fn inset(&self) -> f64 {
         self.p.radius + 0.013 + 0.05 * ease(self.p.x.hypot(self.p.z), 0.367, 0.562)
@@ -320,6 +358,8 @@ struct Body {
     r: World,
 }
 struct Target {
+    /// Where the wrist has to be for the grip to meet the object.
+    tip: Vec3,
     heading: f64,
     slope: f64,
     origin: Vec3,
@@ -327,9 +367,8 @@ struct Target {
 pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
     let p = serde_json::from_value(cfg.clone()).map_err(|e| AjianError::Message(e.to_string()))?;
     let a = Plan::new(p)?;
-    let mut body = posture::stance(&a);
     let guide: Vec<_> = a.fields.iter().map(|f| arms::guide(&a, f)).collect();
-    let target = arms::contact(&a, &body, guide[a.grasp]);
+    let (mut body, target) = posture::reach(&a, guide[a.grasp]);
     arms::free_arm(&a, &mut body);
     let path = path::trajectory(&a, &body, &target);
     let shapes = arms::take(&a, &mut body, &guide, &target, &path);
@@ -360,6 +399,9 @@ mod tests {
             ("pick/Upright", 181, 70, [0.133239, 0.971152, 0.250067]),
             ("pick/ReachUp", 198, 79, [-0.231104, 1.4281, 0.309724]),
             ("pick/Mid", 224, 72, [0.071212, 0.950257, 0.493685]),
+            // Below the waist, and far enough to the side to need a step.
+            ("pick/Low", 194, 76, [0.119093, 0.562372, 0.512792]),
+            ("pick/Lateral", 234, 78, [0.642283, 1.168237, -0.085963]),
         ] {
             let cfg = &crate::presets::move_preset(key).unwrap()["params"];
             let out = solve(cfg).unwrap();
@@ -369,11 +411,11 @@ mod tests {
             } else {
                 "拾起"
             };
-            assert_eq!(
-                out.events[2],
-                json!([cue, contact as f64 / cfg["hz"].as_f64().unwrap()]),
-                "{key}"
-            );
+            let at = json!([cue, contact as f64 / cfg["hz"].as_f64().unwrap()]);
+            let events = out.events.as_array().unwrap();
+            assert!(events.contains(&at), "{key}: {events:?}");
+            let stepped = events.iter().any(|e| e[0] == "补步");
+            assert_eq!(stepped, key == "pick/Lateral", "{key}");
             let item = &out.props["拾取物"];
             let positions = item["xyz_xyzw"].as_array().unwrap();
             let scale = item["scale"].as_array().unwrap();
@@ -381,7 +423,11 @@ mod tests {
             assert_eq!(scale.len(), frames);
             let pos: Vec3 = std::array::from_fn(|i| positions[contact][i].as_f64().unwrap());
             assert_eq!(pos, goal, "{key}");
-            let visible = if cfg["action"] == "stow" { 109 } else { frames };
+            let visible = match key {
+                "pick/Lateral" => 118,
+                _ if cfg["action"] == "stow" => 109,
+                _ => frames,
+            };
             for (i, row) in scale.iter().enumerate() {
                 let size = if i < visible { 1. } else { 0. };
                 assert_eq!(row, &json!([size, size, size]), "{key} frame {i}");

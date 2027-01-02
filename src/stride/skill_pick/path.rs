@@ -102,8 +102,10 @@ pub(super) fn trajectory(a: &Plan, body: &Body, target: &Target) -> Vec<Vec3> {
             + (0.073 + 0.032 * f64::from(a.placing) + 0.059 * f64::from(a.stow)) * arch_out;
         point = add(point, scale(perpendicular, lateral));
         point[1] += s.q[33].clamp(0., 0.091) * arch_in * 0.57;
-        point[1] += (0.071 + 0.133 * (goal[1] - 1.).max(0.)) * arch_in;
-        point[1] += (0.086 + 0.074 * f64::from(a.placing) + 0.078 * f64::from(a.stow)) * arch_out;
+        point[1] += (0.071 + 0.133 * (goal[1] - 1.).max(0.) - 0.059 * a.floor) * arch_in;
+        point[1] += (0.086 + 0.074 * f64::from(a.placing) + 0.078 * f64::from(a.stow)
+            - 0.033 * a.floor)
+            * arch_out;
         if a.stow {
             point[1] += 0.046 * arch_out;
             point[0] -= 0.113 * arch_out;
@@ -137,7 +139,10 @@ pub(super) fn trajectory(a: &Plan, body: &Body, target: &Target) -> Vec<Vec3> {
     let sweep = (0.012 + 0.017 * ease(a.height, 0.11, 0.19)) * a.p.radius / 0.034;
     let direction = mv(&ry(target.heading), EX);
     for (pos, s) in path.iter_mut().zip(&a.fields) {
-        *pos = add(*pos, scale(shift, (-(s.dt / 0.131).powi(2)).exp()));
+        *pos = add(
+            *pos,
+            scale(shift, (-(s.dt / (0.131 + 0.051 * a.floor)).powi(2)).exp()),
+        );
         if a.vessel {
             let phase = if a.placing { s.dt / b } else { -s.dt / d }.clamp(0., 1.);
             let corridor = ease(phase, 0., 0.242) * (1. - ease(phase, 0.287, 0.639));

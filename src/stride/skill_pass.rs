@@ -396,6 +396,12 @@ pub(super) fn schedule_goal(a: &Body, g: &mut Goal) {
         .collect();
 }
 impl Find {
+    fn uncancelled(&self) -> Self {
+        Self {
+            cancel: -1.,
+            ..self.clone()
+        }
+    }
     fn parse(row: &Value) -> Self {
         let get = |i: usize, key: &str| if row.is_array() { &row[i] } else { &row[key] };
         Self {
@@ -451,24 +457,57 @@ fn plan_layer(base: &Body, items: &[Find]) -> Body {
 /// Each new decision reuses the original path and leg clock. Blend only the
 /// affected reach, carrying forward the already committed heel lift.
 fn history(base: &Body, items: Vec<Find>) -> Body {
-    let mut current = Vec::new();
-    let mut notices = Vec::new();
-    for p in items {
-        if p.notice < 0. {
-            current.push(p)
-        } else {
-            notices.push(p);
+    let end = base.t[base.t.len() - 1];
+    // What is known so far, in the order of the items. An item joins once it
+    // is noticed, and learns of its cancellation only when that happens.
+    let mut current: Vec<Option<Find>> = Vec::with_capacity(items.len());
+    let mut cues = Vec::new();
+    for p in &items {
+        let known = p.notice < 0.;
+        current.push(known.then(|| p.uncancelled()));
+        if !known {
+            cues.push(p.notice);
+        }
+        if 0. <= p.cancel && p.cancel < end {
+            cues.push(p.cancel);
         }
     }
-    notices.sort_by(|a, b| a.notice.total_cmp(&b.notice));
-    let mut active = plan_layer(base, &current);
-    if notices.is_empty() {
+    let plan = |current: &[Option<Find>]| {
+        let known: Vec<_> = current.iter().flatten().cloned().collect();
+        plan_layer(base, &known)
+    };
+    let mut active = plan(&current);
+    if cues.is_empty() {
         return active;
     }
-    for item in notices {
-        let at = item.notice;
-        current.push(item);
-        let mut revised = plan_layer(base, &current);
+    cues.sort_by(f64::total_cmp);
+    cues.dedup();
+    for at in cues {
+        let before = current.clone();
+        let mut changed = false;
+        for (slot, p) in current.iter_mut().zip(&items) {
+            if p.notice == at {
+                *slot = Some(p.uncancelled());
+                changed = true;
+            }
+        }
+        let mut goals = active.goals.iter();
+        for ((slot, p), was) in current.iter_mut().zip(&items).zip(&before) {
+            let goal = was.as_ref().and_then(|_| goals.next());
+            if p.cancel != at {
+                continue;
+            }
+            // An item already in the hand cannot be cancelled.
+            if goal.is_some_and(|g| g.success && base.t[g.touch] <= at) {
+                continue;
+            }
+            *slot = Some(p.clone());
+            changed = true;
+        }
+        if !changed {
+            continue;
+        }
+        let mut revised = plan(&current);
         let alpha: Col = base
             .t
             .iter()
@@ -669,5 +708,35 @@ mod tests {
             .round_ties_even() as usize;
         assert!(second[..touch].iter().all(|r| r == &second[0]));
         assert_ne!(second.last(), second.first());
+    }
+
+    #[test]
+    fn a_cancelled_reach_is_not_seen_coming() {
+        let preset = crate::presets::move_preset("pass/Abort").unwrap();
+        let cfg = &preset["params"];
+        let (base, _) = Body::new(cfg).unwrap();
+        let item = Find::parse(&cfg["targets"][0]);
+        let known = base.t.partition_point(|&t| t <= item.cancel);
+        let taken = plan_layer(&base, &[item.uncancelled()]);
+        let dropped = history(&base, vec![item]);
+        assert!(taken.goals[0].success && !dropped.goals[0].success);
+        assert!(dropped.r[..known] == taken.r[..known]);
+        assert!(dropped.r[known..] != taken.r[known..]);
+
+        let clip = solve("PassBy", cfg).unwrap();
+        let track = clip.props["拾取物1"]["xyz_xyzw"].as_array().unwrap();
+        assert!(track.iter().all(|row| row == &track[0]));
+    }
+
+    #[test]
+    fn an_item_already_in_the_hand_cannot_be_cancelled() {
+        let preset = crate::presets::move_preset("pass/Abort").unwrap();
+        let (base, _) = Body::new(&preset["params"]).unwrap();
+        let mut item = Find::parse(&preset["params"]["targets"][0]);
+        let taken = plan_layer(&base, &[item.uncancelled()]);
+        item.cancel = base.t[taken.goals[0].touch] + 0.1;
+        let kept = history(&base, vec![item]);
+        assert!(kept.goals[0].success && !kept.goals[0].abort);
+        assert!(kept.r == taken.r);
     }
 }

@@ -7,9 +7,9 @@ pub(super) fn guide(a: &Plan, s: &Sample) -> Vec3 {
     let active = window(u, -0.587 * d, 0., 0.073 * b, 0.76 * b);
     let angle = a.az * 0.418 * active;
     let trial = unit([
-        0.382 + 0.087 * a.side + 0.086 * active,
-        -(0.441 + 0.198 * a.high) * active - 0.268,
-        -0.61 - 0.034 * a.near + 0.312 * active,
+        0.382 + 0.239 * a.down + 0.087 * a.side + 0.086 * active,
+        -(0.441 - 0.338 * a.down + 0.198 * a.high) * active - 0.268,
+        -0.61 - 0.034 * a.near - 0.137 * a.down + 0.312 * active,
     ]);
     let empirical = [s.q[28], s.q[29], s.q[30]];
     let mut pole = unit(add(mv(&ry(angle), trial), scale(empirical, 0.226)));
@@ -79,8 +79,9 @@ pub(super) fn contact(a: &Plan, body: &Body, pole: Vec3) -> Target {
             0.607,
         );
     }
-    let (shape, _) = orientation(a, heading, slope, -0.062);
+    let (shape, hand) = orientation(a, heading, slope, -0.062);
     Target {
+        tip: sub(a.goal, mv(&hand, shape.origin)),
         heading,
         slope,
         origin: shape.origin,
@@ -94,13 +95,14 @@ pub(super) fn free_arm(a: &Plan, b: &mut Body) {
         let after = window(s.dt, 0.037, 0.417 * a.back, 0.62 * a.back, 1.279 * a.back);
         let before = window(s.dt, -0.918 * a.d, -0.089, 0.014, 0.464 * a.back);
         let counter = 0.216 * after - 0.075 * before;
-        let away = 0.117 * before;
+        let height = a.down * before;
+        let away = 0.117 * before + 0.135 * height + 0.123 * a.floor * s.legs;
         let from = |j: usize, index: usize| {
             add(
                 unit(mv(&a.pre[i][j], bone(j + 1))),
                 scale(
                     [s.q[index], s.q[index + 1], s.q[index + 2]],
-                    0.691 * s.decay,
+                    (0.691 - 0.317 * a.down) * s.decay,
                 ),
             )
         };
@@ -108,7 +110,10 @@ pub(super) fn free_arm(a: &Plan, b: &mut Body) {
             from(7, 18),
             [-away, 0., 0.522 * counter + 0.278 * s.shelf[11] * s.decay],
         ));
-        let mut v = unit(add(from(8, 21), [-0.682 * away, 0., counter]));
+        let mut v = unit(add(
+            from(8, 21),
+            [-0.682 * away, 0.193 * height, counter + 0.132 * height],
+        ));
         if a.stow {
             let offset = scale([-0.02, -0.143, 0.232], after);
             u = unit(add(u, scale(offset, 0.391)));
@@ -132,7 +137,7 @@ pub(super) fn free_arm(a: &Plan, b: &mut Body) {
     for (old, row) in a.pre.iter().zip(&mut b.r) {
         relative(old, row, 9);
     }
-    if a.side > 0.192 {
+    if a.down > 0.021 || a.side > 0.192 {
         let active: Col = a.fields.iter().map(|s| s.body).collect();
         pass_thigh(&b.root, &mut b.r, -1., &active, a.hz);
     }
@@ -167,9 +172,12 @@ fn stow(a: &Plan, r: &mut World) {
         let elbow = unit([-0.086 - 0.046 * ab, 0.363 - 1.156 * ab, 0.856 - 0.577 * ab]);
         let goal = unit(add(
             unit(add(scale(high, 0.363), scale(upper, 0.761))),
-            [0.037, -0.048, 0.],
+            [0.037, -0.048, 0.159 * a.floor],
         ));
-        let lower = unit(add(scale(low, 0.413), scale(elbow, 0.822)));
+        let lower = unit(add(
+            unit(add(scale(low, 0.413), scale(elbow, 0.822))),
+            [0.133 * a.floor, 0., 0.201 * a.floor],
+        ));
         let move_axis = |j: usize, target, blend, relax| {
             let initial = unit(mv(&r[i][j], bone(j + 1)));
             let end = unit(mv(&a.pre[i][j], bone(j + 1)));

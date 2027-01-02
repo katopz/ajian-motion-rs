@@ -15,13 +15,15 @@ crossings. The `skills-traversal` feature adds vaults, flight, wall landings
 and momentum absorption. The `skills-pickup` feature adds standing and moving
 object interaction, including the turn, hand contact and prop tracks.
 The `skills-interaction` feature adds hinged doors and sliding drawers,
-including the loaded gate and low shelf presets.
+including the loaded gate and low shelf presets. Preset ids that upstream
+retired keep their settings through `assets/skills65/compatibility.json`.
 Default builds omit the fitted tables for all seven groups.
 The adapter has a separate Cargo workspace for the browser toolchain.
 
 ## Does not own
 
-Character rendering and the upstream Python controllers are outside this port.
+Character rendering and the upstream Python controllers are outside this port,
+including the `skills65/gift` engine behind 234 of the 6.5.1 presets.
 The 6.5 catalog describes presets even when their generators are unavailable.
 An unsupported request must report the limitation. A finished clip can still
 be read and checked.

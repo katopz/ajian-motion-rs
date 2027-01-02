@@ -32,7 +32,7 @@ With the pinned checkout in `.raw/ajian-motion`, run
 decoded, with 229 prop tracks (91 scaled), 1,078 named events and 23 bare
 timestamps. This reader does not change the pose decoder or clip writer.
 
-The 6.5.0 catalog supports `--find`, `--show` and `--describe`. With
+The catalog supports `--find`, `--show` and `--describe`. With
 `skills-move`, use `--preset move/shift` or `stride::generate_move` with a
 built-in key. The `skills-actions` feature includes movement and adds
 17 presets with the same interface. The `skills-steps` feature includes both
@@ -40,6 +40,7 @@ and adds seven presets with timed cues and stair geometry. The `skills-air` feat
 adds nine presets for a total of 62. The `skills-traversal` feature adds another 21 for a total of 83.
 The `skills-pickup` feature adds 27 for a total of 110.
 The `skills-interaction` feature adds ten for a total of 120.
+These are the 6.5.0 counts. The sync section at the end has those for 6.5.1.
 Custom settings, other families and
 `--generate` are outside this release.
 
@@ -125,3 +126,41 @@ Against `f2fcfed`, 13 lanes of 200 random cases found no difference beyond the
 classes in the [README](../README.md#how-the-port-is-checked). All 120 presets
 matched under their existing rules, and the browser build agreed on 300 of 300
 cases. Release tests and strict Clippy passed with default and all features.
+
+## Upstream release 6.5.1, 2 January 2027
+
+The pin moved from `f2fcfed` to `2d329f2`, which is release 6.5.1. The catalog
+grew from 200 to 500 listed presets and retired 11 ids, which still resolve to
+their old settings. No file under `skills65/engine`, `skills65/variants` or
+`skills65/models` changed.
+
+| Feature | Listed presets | Total |
+|---|---:|---:|
+| `skills-move` | 38 | 38 |
+| `skills-actions` | 26 | 64 |
+| `skills-steps` | 7 | 71 |
+| `skills-air` | 18 | 89 |
+| `skills-traversal` | 27 | 116 |
+| `skills-pickup` | 31 | 147 |
+| `skills-interaction` | 16 | 163 |
+
+Four retired ids in these families generate too, so the comparison covers 167.
+Three new presets took branches the port did not have:
+
+- `pick/Low` bends below the waist and moves the body until the arm reaches.
+- `pick/Lateral` takes a supporting step to the side.
+- `pass/Abort` drops a reach halfway, without hinting at it beforehand.
+
+All 167 match fresh solves from `2d329f2` under the existing rules. The default
+sweep covered 13 lanes of 1,000 random cases and found no difference beyond the
+classes in the [README](../README.md#how-the-port-is-checked). Two of the 278
+pinned cases changed, both catalog listings. The browser build agreed on 600 of
+600 cases. Release tests and strict Clippy passed with default and all features.
+
+Not ported: the new `skills65/gift` engine, which generates 234 presets (180
+daily-life actions, 45 solo actions and 9 field tasks), and the other
+controllers that `scripts/upstream.sh status` names. Picking an object up from
+the floor is refused, since no listed preset does so.
+
+Engine output and speed are unchanged, so the timings, the
+chart and the example page (labelled 6.5.0) stay as they were.

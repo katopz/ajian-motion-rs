@@ -5,53 +5,61 @@ procedural human-animation engine by [@ycwdjb599-hub](https://github.com/ycwdjb5
 (TY) and contributors. The default build reproduces the original 6.4
 motion outputs without Python, NumPy, SciPy or Node.
 
-The [pinned release](UPSTREAM) is **6.5.0**. Catalog queries work in every build.
-Enable `skills-move` for the 29 built-in `move/` presets, including starts,
+The [pinned release](UPSTREAM) is **6.5.1**. Catalog queries work in every build
+and list 500 presets. With every feature on, 163 of them generate natively.
+Enable `skills-move` for the 38 built-in `move/` presets, including starts,
 stops, side steps, pivots, slopes and stairs.
 
 ```sh
-cargo run --features skills-move -- --preset move/MixedSteps --out steps.json
+cargo run --features skills-move -- --preset move/Cruise --out cruise.json
 ```
 
-Rust callers can use `ajian_motion::stride::generate_move("move/MixedSteps")?`.
+Rust callers can use `ajian_motion::stride::generate_move("move/Cruise")?`.
 The result contains a `Motion` and `ClipExtras`. Only original settings are
 supported. The feature embeds nine additional parameter files.
 
-Enable `skills-actions` for the same 29 movements plus 17 more presets
+Enable `skills-actions` for the same 38 movements plus 26 more presets
 across `cover/`, `balance/` and `regain/`. This adds ten parameter files.
 For example, `generate_move("cover/EyeLine")?` returns the movement, the
 observation events and the wall geometry.
 
-Enable `skills-steps` to include those 46 presets and seven more across
+Enable `skills-steps` to include those 64 presets and seven more across
 `stairFlow/`, `quickSteps/` and `sprintSteps/`. The four additional tables
 drive posture and turn responses. For example, `generate_move("quickSteps/RollLeft")?`
 returns the motion, timed cues and staircase geometry.
 
-Enable `skills-air` for those 53 presets and nine more across `climb/`, `jump/`
+Enable `skills-air` for those 71 presets and 18 more across `climb/`, `jump/`
 and `cross/`. For example, `generate_move("climb/LadderWalk")?` includes
 rung timing and ladder geometry. Jump and crossing presets provide landing
 surfaces and an empty event list.
 
-Enable `skills-traversal` for 83 presets. This adds three vaults, 15
-flight presets, two wall landings and one drop with a braking step.
+Enable `skills-traversal` for 116 presets. This adds five vaults, 18
+flight presets, three wall landings and one drop with a braking step.
 `generate_move("vault/QuickRail")?` returns the obstacle without timing cues.
 `generate_move("absorb/PressDrop14")?` returns six cues, from takeoff to
 standing still.
 
-Enable `skills-pickup` for 110 presets, including four standing reaches,
-five passing pickups, two sideways catches and 16 errands. For example,
+Enable `skills-pickup` for 147 presets, including six standing reaches,
+seven passing pickups, two sideways catches and 16 errands. For example,
 `generate_move("along/BlueSwap14")?` follows a change of target. The
 first item stays on the table and the second moves with the hand. Each
 item has one transform and scale per body frame.
 
-Enable `skills-interaction` for 120 presets. Four `door/` presets use a lever
-or palm contact. Three `drawer/` presets move fruit into a bowl. Three
+Enable `skills-interaction` for 163 presets. Seven `door/` presets use a lever
+or palm contact. Six `drawer/` presets move fruit into a bowl. Three
 `threshold/` presets add a loaded gate or a low shelf. For example,
 `generate_move("door/FarLever")?` returns separate tracks for the door
 and its handle, plus seven timed events.
 
 These features generate poses at runtime and need no Python installation.
-Other families, custom settings and `--generate` remain unavailable.
+Custom settings, `--generate` and the remaining 337 presets are unavailable:
+`--show` and `--find` describe them, and `--preset` says that the controller is
+missing. Of these, 234 (180 daily-life actions and 54 others) come from a second
+engine that 6.5.1 introduced in `skills65/gift`.
+
+Upstream retired 11 preset ids in 6.5.1. They still resolve to their old
+settings but are no longer listed. The four in the families above, such as
+`move/MixedSteps`, still generate.
 
 Finished clips from upstream's `Motions/JSON` work with `--check` and with
 `Motion::from_clip`. To read events and props independently, pass the same
@@ -119,21 +127,22 @@ It needs WebAssembly SIMD, which every current browser has.
 ## How the port is checked
 
 The separate `scripts/sweep.py skills` comparison requires a binary built with
-`--features skills-move`. It generates all 29 presets in both engines. It
+`--features skills-move`. It generates every `move/` preset in both engines,
+retired ids included. It
 reports raw byte matches and permits only `-0.0` versus `0.0` in pose arrays.
 Tiny differences in rotations around the toe axes can change the sign of a
 component that rounds to zero. Every other byte must match, including settings,
 event containers and props. Build with `--features skills-actions` to also
 run `scripts/sweep.py actions`. It isolates each of the three additional
 families in a fresh Python process and applies the same comparison.
-To check the 53 movement, action and stair presets, build with `--features skills-steps` and run
+To check the movement, action and stair presets, build with `--features skills-steps` and run
 `scripts/sweep.py skills`, `scripts/sweep.py actions` and `scripts/sweep.py steps`
-with the oracle interpreter. For all 62 presets, build with `--features skills-air`,
+with the oracle interpreter. With `--features skills-air`,
 run those three comparisons and add `scripts/sweep.py air`.
 With `--features skills-traversal`, also run `scripts/sweep.py traversal`.
 With `--features skills-pickup`, add `scripts/sweep.py pickup`.
 With `--features skills-interaction`, add `scripts/sweep.py interaction`.
-For the 27 pickups and `threshold/PressGate14`, the comparison also
+For the pickups and `threshold/PressGate14`, the comparison also
 accepts signed zero in moving prop
 quaternions. Projecting a rounded matrix back onto a rotation can change
 that sign. Prop positions, scale, geometry and all nonzero values must
@@ -151,24 +160,24 @@ The default sweep below uses a default build.
   random cases every gait and route had the same bytes, and scenes the same
   numbers, half of them with a `-0.0` for a `0.0` or the reverse.
 
-The last full run, seeds 41000 to 42000 of every lane (13,000 cases) against
-6.5.0, found no difference beyond the classes named below:
+The last full run, seeds 42000 to 43000 of every lane (13,000 cases) against
+6.5.1, found no difference beyond the classes named below:
 
 | lane | input | identical | refused by both | not ported | zero signs | VRM rounding |
 |---|---|---:|---:|---:|---:|---:|
-| gait | `--example` with speed, length, turn, seed | 867 | 133 | | | |
-| route | `--route` recipes, a third damaged | 489 | 511 | | | |
-| legacy | the 6.3 gait engine | 951 | 49 | | | |
-| scenes | `--scene` | 866 | 101 | | 33 | |
-| gestures | scenes with hand cues | 947 | 52 | | 1 | |
-| hostile | damaged scenes | 114 | 885 | | 1 | |
-| cues | damaged hand cues | 39 | 961 | | | |
-| tracks | `--input` clips, most damaged | 245 | 755 | | | |
-| check | `--check` | 863 | 136 | | | |
-| presets | `--find`, `--show`, `--describe`, `--preset`, `--generate` | 386 | 508 | 106 | | |
-| expanded | the 30 new clips, through `--check` and `--input` | 394 | 606 | | | |
-| args | random command lines | 63 | 934 | 3 | | |
-| vrm | `--vrm` on generated models | 366 | 229 | | | 399 |
+| gait | `--example` with speed, length, turn, seed | 893 | 107 | | | |
+| route | `--route` recipes, a third damaged | 494 | 506 | | | |
+| legacy | the 6.3 gait engine | 945 | 55 | | | |
+| scenes | `--scene` | 882 | 88 | | 30 | |
+| gestures | scenes with hand cues | 952 | 47 | | 1 | |
+| hostile | damaged scenes | 101 | 898 | | 1 | |
+| cues | damaged hand cues | 52 | 948 | | | |
+| tracks | `--input` clips, most damaged | 235 | 765 | | | |
+| check | `--check` | 829 | 170 | | | |
+| presets | `--find`, `--show`, `--describe`, `--preset`, `--generate` | 368 | 521 | 111 | | |
+| expanded | the 30 clips 6.5.0 added, through `--check` and `--input` | 415 | 585 | | | |
+| args | random command lines | 47 | 947 | 6 | | |
+| vrm | `--vrm` on generated models | 359 | 251 | | | 384 |
 
 One `check` and six `vrm` cases are left out: they hold values beyond 1e30, where
 both engines report nonsense, but not the same nonsense.

@@ -16,7 +16,7 @@ URL=https://github.com/Ajian-Motion/ajian-motion
 # Whatever can change an output byte. The rest is prose, tests and the viewer.
 ENGINE=(motion.py movement runtime model rig.json examples requirements.txt skills65/*.json)
 # Upstream's, and not in the port: said on every run, so that "current" never hides it.
-UNPORTED=(skills65/engine skills65/variants skills65/models skills65/solve.py skills65/scenery65.py)
+UNPORTED=(skills65/engine skills65/gift skills65/variants skills65/models skills65/solve.py skills65/scenery65.py)
 
 fetch() {
     [ -e "$ORACLE/.git" ] || git clone -q "$URL" "$ORACLE"

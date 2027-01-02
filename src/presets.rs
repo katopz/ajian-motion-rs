@@ -1,10 +1,11 @@
-//! Upstream's `movement/presets.py`: the 200 presets and the on-demand
-//! controllers of 6.5. Generation is opt-in and separate from lookup.
+//! Upstream's `movement/presets.py`: the 500 presets, the ids
+//! that 6.5.1 retired and still answers to, and the on-demand controllers of 6.5. Generation is opt-in and separate from lookup.
 
 use crate::cli::CliError;
 use crate::conversational_hands::casefold;
 use serde_json::Value;
 
+const COMPATIBILITY: &[u8] = include_bytes!("../assets/skills65/compatibility.json");
 const INPUTS: &[u8] = include_bytes!("../assets/skills65/inputs.json");
 const LIBRARY: &[u8] = include_bytes!("../assets/skills65/library.json");
 const PRESETS: &[u8] = include_bytes!("../assets/skills65/presets.json");
@@ -13,6 +14,18 @@ pub(crate) const UNPORTED: &str = "The full-body controllers of 6.5 are not port
 
 fn parse(data: &[u8]) -> Value {
     serde_json::from_slice(data).expect("embedded JSON")
+}
+
+/// `catalog`: the published presets, then the retired ids with their old settings.
+fn catalog() -> Value {
+    let mut all = parse(PRESETS);
+    let entries = all.as_object_mut().expect("a map");
+    if let Value::Object(aliases) = parse(COMPATIBILITY) {
+        for (key, mut info) in aliases {
+            entries.insert(key, info["recipe"].take());
+        }
+    }
+    all
 }
 
 fn refuse<T>(text: &str) -> Result<T, CliError> {
@@ -34,7 +47,7 @@ pub(crate) fn describe(name: &str) -> String {
 
 /// `--show`.
 pub(crate) fn show(key: &str) -> Result<String, CliError> {
-    match parse(PRESETS).get(key) {
+    match catalog().get(key) {
         // An empty key reads as no key there, and the search then has no text.
         _ if key.is_empty() => Err(CliError::Uncaught(
             "AttributeError: 'NoneType' object has no attribute 'casefold'".into(),
@@ -59,6 +72,9 @@ pub(crate) fn find(text: &str) -> Result<String, CliError> {
             .into();
         let family = row["family"].as_object().expect("library family");
         fields.extend(family.values().map(|v| v.as_str().unwrap_or("").into()));
+        if row["section"] == "npc" {
+            fields.push("NPC daily life 日常 暮らし".into());
+        }
         // `str(featured or '')`
         fields.push(match &row["featured"] {
             Value::Number(n) if n.as_f64() != Some(0.0) => n.to_string(),
@@ -80,7 +96,7 @@ pub(crate) fn find(text: &str) -> Result<String, CliError> {
 
 /// `render`, up to where upstream starts the controller.
 pub(crate) fn render(preset: Option<&str>, changes: &[String]) -> Result<Value, CliError> {
-    if preset.is_some_and(|key| parse(PRESETS).get(key).is_none()) {
+    if preset.is_some_and(|key| catalog().get(key).is_none()) {
         return refuse("Unknown preset. Try --find or --show.");
     }
     let mut names: Vec<&str> = Vec::new();
@@ -175,7 +191,7 @@ pub(crate) fn move_preset(key: &str) -> Option<&'static Value> {
     if !supported(key) {
         return None;
     }
-    CATALOG.get_or_init(|| parse(PRESETS)).get(key)
+    CATALOG.get_or_init(catalog).get(key)
 }
 
 #[cfg(test)]
@@ -186,12 +202,35 @@ mod tests {
     fn library_presets_and_examples_agree() {
         let presets = parse(PRESETS);
         let library = parse(LIBRARY);
-        assert_eq!(presets.as_object().unwrap().len(), 200);
-        assert_eq!(library.as_array().unwrap().len(), 200);
+        assert_eq!(presets.as_object().unwrap().len(), 500);
+        assert_eq!(library.as_array().unwrap().len(), 500);
         for row in library.as_array().unwrap() {
             assert!(presets.get(row["key"].as_str().unwrap()).is_some());
         }
-        assert_eq!(find("").ok().unwrap().lines().count(), 200);
+        assert_eq!(find("").ok().unwrap().lines().count(), 500);
+    }
+
+    #[test]
+    fn retired_ids_keep_their_settings_and_are_not_listed() {
+        let (all, published) = (catalog(), parse(PRESETS));
+        let retired = parse(COMPATIBILITY);
+        let retired = retired.as_object().unwrap();
+        assert_eq!((retired.len(), all.as_object().unwrap().len()), (11, 511));
+        for (key, info) in retired {
+            assert!(published.get(key).is_none());
+            assert!(published
+                .get(info["representative"].as_str().unwrap())
+                .is_some());
+            assert_eq!(all[key], info["recipe"]);
+            assert!(!find("").ok().unwrap().contains(&format!("{key} ")));
+        }
+    }
+
+    #[test]
+    fn daily_life_is_found_by_its_section() {
+        for text in ["npc", "暮らし", "NPC daily"] {
+            assert_eq!(find(text).ok().unwrap().lines().count(), 180, "{text}");
+        }
     }
 
     #[test]

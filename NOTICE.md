@@ -25,6 +25,8 @@ from the same MIT-licensed release under `skills65/models/`. These include
 - `S1/launch.npz` for flight and landing
 - `S2/clear.npz` for obstacle clearance
 - `S4/rung.npz` for ladder climbing
+- `WallRelease/frame.npz` for walking off from a wall
+- `EntryGate/passing.npz` for turning sideways through a gap
 
 Byte-identical output needs the original numerics, so parts of the port are
 ports of the libraries the upstream engine runs on:

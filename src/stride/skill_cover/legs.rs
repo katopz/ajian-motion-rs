@@ -13,7 +13,7 @@ fn contact(
     f: &Foot,
     offset: usize,
     left: bool,
-) -> Result<Anchor, AjianError> {
+) -> Result<(Anchor, [f64; 2]), AjianError> {
     let n = a.t.len();
     let hz = a.p.hz;
     let active = |i: usize| f.lift[i + offset] > 0.012 && a.t[i] - a.cut < 0.472;
@@ -142,26 +142,26 @@ fn contact(
         toe.push(mix(f.toe[i + offset], 0.33 * roll, w));
         *point = add(*point, ankle(p, angles[i], toe[i], yaw[i]));
     }
-    Ok(Anchor {
+    let anchor = Anchor {
         ank: goal,
         p: angles,
         toe,
         yaw,
         pole,
         custom_pole: None,
-    })
+    };
+    Ok((anchor, [early, late]))
 }
 
+/// Returns the lift-off and touchdown of the left foot's last swing.
 pub(super) fn plant(
     a: &mut Motion,
     p: &Gait,
     feet: &[Foot; 2],
     offset: usize,
-) -> Result<(), AjianError> {
-    let anchors = [
-        contact(a, p, &feet[0], offset, true)?,
-        contact(a, p, &feet[1], offset, false)?,
-    ];
+) -> Result<[f64; 2], AjianError> {
+    let (left, swing) = contact(a, p, &feet[0], offset, true)?;
+    let anchors = [left, contact(a, p, &feet[1], offset, false)?.0];
     let (u, v) = (length(bone(70)), length(bone(71)));
     let excess = a.col(|i| {
         let dt = a.t[i] - a.cut;
@@ -185,5 +185,5 @@ pub(super) fn plant(
     for j in [69, 70, 71, 72, 83, 84, 85, 86] {
         a.blend(j, &a.joint(j), &w, 0.0);
     }
-    Ok(())
+    Ok(swing)
 }

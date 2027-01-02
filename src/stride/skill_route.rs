@@ -9,7 +9,7 @@ use super::vectors::{
 };
 use super::{balance, changes, course, feet, phase, pose, refuse, skill_walk, stand, steering};
 use crate::format::AjianError;
-use crate::linalg::{dot3, mv, Vec3};
+use crate::linalg::{dot3, mv, np_sum, Vec3};
 use crate::rng::Generator;
 use serde_json::{json, Value};
 use std::f64::consts::PI;
@@ -218,7 +218,11 @@ impl Travel {
             0.294 + 0.069 * self.running(base[count]),
         );
         let speed: Col = (0..=count).map(|i| base[i] * start[i] * end[i]).collect();
-        let total = integrate(&speed, &time)[count];
+        // `np.trapz`, with numpy's order of summation.
+        let parts: Col = (1..=count)
+            .map(|i| (time[i] - time[i - 1]) * (speed[i] + speed[i - 1]) / 2.0)
+            .collect();
+        let total = np_sum(&parts);
         if !total.is_finite() || total <= 0.0 {
             return refuse("No travel distance at this pace");
         }
@@ -273,17 +277,31 @@ pub(super) struct Ends {
 
 fn extend(t: f64, x: &[f64], y: &[f64]) -> f64 {
     let last = x.len() - 1;
-    let i = if t < x[0] {
-        0
+    let (end, i) = if t < x[0] {
+        (0, 0)
     } else if t > x[last] {
-        last - 1
+        (last, last - 1)
     } else {
         return interp(t, x, y);
     };
-    y[i] + (t - x[i]) * (y[i + 1] - y[i]) / (x[i + 1] - x[i])
+    y[end] + (t - x[end]) * (y[i + 1] - y[i]) / (x[i + 1] - x[i])
 }
 
 pub(super) fn travel(cfg: &Value) -> Result<pose::Solved, AjianError> {
+    Ok(journey(cfg)?.solved)
+}
+
+/// `travel(cfg, True)`: the solved walk with its feet and its two ends.
+pub(super) struct Journey {
+    pub(super) solved: pose::Solved,
+    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
+    pub(super) feet: [Foot; 2],
+    /// The number of full steps.
+    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
+    pub(super) steps: f64,
+}
+
+pub(super) fn journey(cfg: &Value) -> Result<Journey, AjianError> {
     let p = Travel::parse(cfg)?;
     let mut g = p.plan()?;
     let scale = p.distance / g.total.max(0.01);
@@ -351,7 +369,11 @@ pub(super) fn travel(cfg: &Value) -> Result<pose::Solved, AjianError> {
     feet::solve_legs(&a, &feet, &mut r);
     pose::torso(&mut a, &mut r);
     pose::travel_arms(&mut a, &mut r, &ends);
-    Ok(pose::Solved { a, r })
+    Ok(Journey {
+        solved: pose::Solved { a, r },
+        feet,
+        steps: ends.k,
+    })
 }
 
 fn prepare(a: &mut State, p: &Travel, e: &Ends) {

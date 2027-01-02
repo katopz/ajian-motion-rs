@@ -139,6 +139,23 @@ pub(super) fn solve(mode: &str, cfg: &Value) -> Result<Response, AjianError> {
     if mode != "Shelter" {
         return refuse("Unknown cover controller");
     }
+    Ok(shelter(cfg)?.response)
+}
+
+/// An arrival behind the wall, and what a correction of its approach reads.
+pub(super) struct Arrival {
+    pub(super) response: Response,
+    /// Time from the first frame of the rows.
+    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
+    pub(super) relative: Col,
+    /// Lift-off and touchdown of the left foot's last swing.
+    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
+    pub(super) contact: [f64; 2],
+    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
+    pub(super) low: bool,
+}
+
+pub(super) fn shelter(cfg: &Value) -> Result<Arrival, AjianError> {
     let p = Shelter::parse(cfg)?;
     let low = p.look == "over" || p.height < 1.35;
     let speed = if p.speed == 0.0 { 1.37 } else { p.speed };
@@ -256,7 +273,7 @@ pub(super) fn solve(mode: &str, cfg: &Value) -> Result<Response, AjianError> {
     field::guard(&mut a);
     field::settle(&mut a, level);
     observe(&mut a)?;
-    legs::plant(&mut a, &gait, &feet, start)?;
+    let contact = legs::plant(&mut a, &gait, &feet, start)?;
     arms::place(&mut a);
     let props = skills::shelter_wall(a.p.height, 0.0, side, a.root[lo][2], low);
     a.r.drain(..lo);
@@ -264,10 +281,15 @@ pub(super) fn solve(mode: &str, cfg: &Value) -> Result<Response, AjianError> {
     if a.p.left {
         rows = action::mirror(&rows);
     }
-    Ok(Response {
-        rows,
-        events,
-        props,
+    Ok(Arrival {
+        response: Response {
+            rows,
+            events,
+            props,
+        },
+        relative: a.t[lo..].iter().map(|t| t - a.t[lo]).collect(),
+        contact,
+        low,
     })
 }
 

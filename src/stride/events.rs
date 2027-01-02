@@ -1,8 +1,9 @@
 //! `movement/stride/events.py`: support timing at the ends of walking bouts.
 
-use super::signal::{Ends, PchipTable, Spline};
+use super::signal::PchipTable;
 use super::state::Channels;
 use super::weights::group;
+use crate::scipy_interp::cubic_spline_not_a_knot;
 
 pub struct Event {
     curve: PchipTable,
@@ -12,12 +13,17 @@ impl Event {
     pub fn new(stop: bool, v: f64) -> Self {
         let d = group("events");
         let speeds = d.vec("speeds");
-        let table = Spline::new(
-            speeds,
-            d.vec(if stop { "halt" } else { "init" }),
-            Ends::NotAKnot,
-        );
-        let curve = table.eval(v.clamp(speeds[0], speeds[speeds.len() - 1]));
+        let table = d.vec(if stop { "halt" } else { "init" });
+        let v = v.clamp(speeds[0], speeds[speeds.len() - 1]);
+        // The step clock reaches the published event times unrounded, so this
+        // keeps to scipy's own form of the polynomial.
+        let width = table.len() / speeds.len();
+        let curve: Vec<f64> = (0..width)
+            .map(|c| {
+                let y: Vec<f64> = table.iter().skip(c).step_by(width).copied().collect();
+                cubic_spline_not_a_knot(speeds, &y).eval(v)
+            })
+            .collect();
         Event {
             curve: PchipTable::new(d.vec("grid"), &curve),
         }

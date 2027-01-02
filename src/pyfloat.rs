@@ -70,7 +70,16 @@ fn shortest(mag: f64, out: &mut String) {
     // Rust's LowerExp is the shortest round-trip scientific form: d.ddde<exp>.
     let from = out.len();
     write!(out, "{mag:e}").expect("a string takes any text");
-    let e = from + out[from..].find('e').expect("{:e} always carries e");
+    let mut e = from + out[from..].find('e').expect("{:e} always carries e");
+    // Between two equally near texts Rust takes the upper one, CPython the even
+    // one, as does a fixed number of digits. Single precision values often tie.
+    let digits = (e - from).saturating_sub(2);
+    let even = format!("{mag:.digits$e}");
+    if even != out[from..] && even.parse() == Ok(mag) {
+        out.truncate(from);
+        out.push_str(&even);
+        e = from + even.find('e').expect("{:e} always carries e");
+    }
     let exp: i32 = out[e + 1..].parse().expect("decimal exponent");
     out.truncate(e);
     if !(-4..16).contains(&exp) {
@@ -126,6 +135,8 @@ mod tests {
             (1e-5, "1e-05"),
             (1e-6, "1e-06"),
             (2e-06, "2e-06"),
+            // Exactly between two texts of 16 digits.
+            (0.741_065_979_003_906_3, "0.7410659790039062"),
         ] {
             assert_eq!(py_repr(x), want, "x = {}", x);
         }

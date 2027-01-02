@@ -876,7 +876,7 @@ GROUPS = {
     "sports": {"aquatic": 6, "ride": 3},
 }
 # Where a moving prop's quaternion may also hold the other zero.
-PROP_ZEROS = {*GROUPS["pickup"], "carry", "stridePick", "threshold/PressGate14", "bench", "hands", "shovel"}
+PROP_ZEROS = {*GROUPS["pickup"], "carry", "daily", "stridePick", "threshold/PressGate14", "bench", "hands", "shovel"}
 
 
 def pickup_bytes(data):
@@ -890,7 +890,10 @@ def pickup_bytes(data):
     prefix, marker, props = data.partition(b',"props":')
     if not marker:
         raise ValueError("missing props")
-    tracks = json.loads(props[:-1])
+    # A `skills65/gift` clip ends with its settings, the others with the props.
+    props, mark, settings = props.partition(b',"controller":')
+    tail = mark + settings
+    tracks = json.loads(props if mark else props[:-1])
     signs = []
     chunks = [prefix, marker]
     cursor = 0
@@ -914,7 +917,7 @@ def pickup_bytes(data):
             rows.append(b','.join(fields))
         chunks.append(b'],['.join(rows))
         cursor = end
-    chunks.append(props[cursor:])
+    chunks += [props[cursor:], tail]
     return b''.join(chunks), signs
 
 

@@ -16,6 +16,8 @@ mod events;
 mod feet;
 #[cfg(feature = "skills-freight")]
 mod freight;
+#[cfg(any(feature = "skills-daily", feature = "skills-solo"))]
+mod gift;
 mod inference;
 mod kernels;
 #[cfg(feature = "skills-labor")]

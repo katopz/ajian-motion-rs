@@ -277,14 +277,20 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
         &["wallWalk", "entry"],
     ),
     ("freight", cfg!(feature = "skills-freight"), &[]),
-    ("daily", cfg!(feature = "skills-daily"), &[]),
+    ("daily", cfg!(feature = "skills-daily"), RESIDENTS),
     ("solo", cfg!(feature = "skills-solo"), &[]),
     ("sports", cfg!(feature = "skills-sports"), &[]),
 ];
 
-/// These two carry a `program`, unlike the rest of their families.
+/// The domains of `src/stride/daily`, one line each.
 #[cfg(feature = "skills-move")]
-const APART: &[&str] = &["yard/RakeEase17", "bends/DriveAgain"];
+const RESIDENTS: &[&str] = &["daily"];
+
+/// Presets that their family's line does not switch on. Two carry a `program`,
+/// unlike the rest of their families. The autograph draws its ink at unrounded
+/// sizes, whose last bit comes from the matrix library under numpy.
+#[cfg(feature = "skills-move")]
+const APART: &[&str] = &["yard/RakeEase17", "bends/DriveAgain", "daily/Autograph"];
 
 #[cfg(feature = "skills-move")]
 fn supported(key: &str) -> bool {

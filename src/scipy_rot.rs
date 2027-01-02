@@ -209,6 +209,12 @@ fn elementary_quat_compose(seq: &[u8], angles: &[f64], intrinsic: bool) -> Quat 
     result
 }
 
+/// `from_euler('xyz', ..)`, radians, extrinsic.
+#[cfg(any(feature = "skills-daily", feature = "skills-solo"))]
+pub fn from_euler_xyz(x: f64, y: f64, z: f64) -> Mat3 {
+    as_matrix(elementary_quat_compose(b"xyz", &[x, y, z], false))
+}
+
 /// `from_euler('YZX', degrees=True)` — intrinsic (uppercase seq).
 pub fn from_euler_yzx_deg(x: f64, y: f64, z: f64) -> Mat3 {
     let deg2rad = std::f64::consts::PI / 180.0;

@@ -146,7 +146,11 @@ fn move_table(name: &str) -> Option<&'static Group> {
         "strokes" => table!("I6/strokes"),
         #[cfg(feature = "skills-yard")]
         "earth" => table!("I6/earth"),
-        #[cfg(feature = "skills-yard")]
+        #[cfg(any(
+            feature = "skills-yard",
+            feature = "skills-daily",
+            feature = "skills-solo"
+        ))]
         "handrail" => table!("I6/handrail"),
         #[cfg(feature = "skills-yard")]
         "whole_body" => table!("I6/whole115"),

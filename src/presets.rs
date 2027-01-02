@@ -94,12 +94,14 @@ pub(crate) fn find(text: &str) -> Result<String, CliError> {
     Ok(out)
 }
 
-/// `render`, up to where upstream starts the controller.
-pub(crate) fn render(preset: Option<&str>, changes: &[String]) -> Result<Value, CliError> {
-    if preset.is_some_and(|key| catalog().get(key).is_none()) {
+/// `render`: generate a preset, or an on-demand controller as `@name`.
+pub(crate) fn render(key: &str, changes: &[String]) -> Result<Value, CliError> {
+    if !key.starts_with('@') && catalog().get(key).is_none() {
         return refuse("Unknown preset. Try --find or --show.");
     }
     let mut names: Vec<&str> = Vec::new();
+    #[cfg(feature = "skills-move")]
+    let mut settings = Vec::new();
     let mut finite = true;
     for pair in changes {
         match pair.split_once('=') {
@@ -108,6 +110,8 @@ pub(crate) fn render(preset: Option<&str>, changes: &[String]) -> Result<Value, 
             {
                 names.push(name);
                 finite &= json_is_finite(value);
+                #[cfg(feature = "skills-move")]
+                settings.push((name, scalar(value)));
             }
             _ => return refuse("Use one --set key=value per setting."),
         }
@@ -116,13 +120,74 @@ pub(crate) fn render(preset: Option<&str>, changes: &[String]) -> Result<Value, 
         return refuse("Out of range float values are not JSON compliant");
     }
     #[cfg(feature = "skills-move")]
-    if let Some(key) = preset.filter(|k| supported(k)) {
-        if !changes.is_empty() {
-            return refuse("Move presets currently require their original settings");
-        }
-        return crate::stride::render_move(key).map_err(|e| CliError::Arg(e.to_string()));
+    if supported(key) {
+        return crate::stride::render_move(key, &settings)
+            .map_err(|e| CliError::Arg(e.to_string()));
     }
     refuse(UNPORTED)
+}
+
+/// What `--set` leaves of a value: JSON where it parses, else the text itself.
+#[cfg(feature = "skills-move")]
+fn scalar(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|_| text.into())
+}
+
+/// `parameters` of `skills65/solve.py`: the settings to report, and the same
+/// ones for the solver. Python counts `true` as 1 there, and any other number
+/// than 0 as true.
+#[cfg(feature = "skills-move")]
+pub(crate) fn change(
+    preset: &Value,
+    changes: &[(&str, Value)],
+) -> Result<(Value, Value), crate::format::AjianError> {
+    let refuse = |text: String| {
+        let text = format!("ValueError: {text}");
+        Err(crate::format::AjianError::Message(text))
+    };
+    let mut shown = preset["params"].clone();
+    let mut solved = shown.clone();
+    let deep = preset["mode"] == "FreeTerrain";
+    for (name, value) in changes {
+        let nested = deep && shown.get(name).is_none();
+        let old = if nested { &shown["params"] } else { &shown }.get(name);
+        let Some(old) = old.filter(|v| !v.is_array() && !v.is_object()) else {
+            return refuse(format!(
+                "Expected an editable scalar from --show, got {name}"
+            ));
+        };
+        if value.is_array() || value.is_object() {
+            return refuse(format!("Expected a finite scalar for {name}"));
+        }
+        let counts = |v: &Value| v.is_number() || v.is_boolean();
+        if counts(old) && !counts(value) {
+            return refuse(format!("Expected a number for {name}"));
+        }
+        let plain = match (old, value) {
+            (Value::Number(_), Value::Bool(v)) => u8::from(*v).into(),
+            (Value::Bool(_), Value::Number(v)) => (v.as_f64() != Some(0.)).into(),
+            _ => value.clone(),
+        };
+        for (cfg, value) in [(&mut shown, value.clone()), (&mut solved, plain)] {
+            let cfg = if nested { &mut cfg["params"] } else { cfg };
+            cfg[*name] = value;
+        }
+    }
+    let inner = if deep { &shown["params"] } else { &Value::Null };
+    for cfg in [&shown, inner] {
+        let whole = |key: &str, lo: u64, hi: u64| {
+            let value = cfg.get(key)?;
+            let fits = value.as_u64().is_some_and(|v| (lo..=hi).contains(&v));
+            (!fits).then_some(())
+        };
+        if whole("hz", 24, 120).is_some() {
+            return refuse("Use an integer frame rate from 24 to 120".into());
+        }
+        if whole("seed", 0, u32::MAX.into()).is_some() {
+            return refuse("Use a non-negative integer seed under 2^32".into());
+        }
+    }
+    Ok((shown, solved))
 }
 
 /// Whether Python's `json.loads`, which reads `NaN`, `Infinity` and `1e999`,
@@ -174,7 +239,7 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
     (
         "pickup",
         cfg!(feature = "skills-pickup"),
-        &["pick", "pass", "along", "gather"],
+        &["pick", "pass", "along", "gather", "@pickup-run"],
     ),
     (
         "interaction",
@@ -228,10 +293,14 @@ pub(crate) fn group_of(key: &str) -> Option<&'static str> {
 #[cfg(feature = "skills-move")]
 pub(crate) fn move_preset(key: &str) -> Option<&'static Value> {
     static CATALOG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    static ON_DEMAND: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     if !supported(key) {
         return None;
     }
-    CATALOG.get_or_init(catalog).get(key)
+    match key.strip_prefix('@') {
+        Some(name) => ON_DEMAND.get_or_init(|| parse(INPUTS)).get(name),
+        None => CATALOG.get_or_init(catalog).get(key),
+    }
 }
 
 #[cfg(test)]
@@ -243,13 +312,62 @@ mod tests {
     fn disabled_groups_are_refused() {
         for (group, on, names) in GROUPS {
             for name in *names {
-                let key = match name.contains('/') {
+                let key = match name.contains(['/', '@']) {
                     true => name.to_string(),
                     false => format!("{name}/Any"),
                 };
                 assert_eq!(group_of(&key), on.then_some(*group), "{key}");
             }
         }
+    }
+
+    #[cfg(feature = "skills-move")]
+    #[test]
+    fn settings_change_as_python_would_take_them() {
+        use serde_json::json;
+        let preset = json!({"mode":"FreeTerrain","params":{"surface":"trail","focus":1.0,
+            "params":{"hz":60,"seed":1,"left_lead":false,"lane":[]}}});
+        let set = |name: &str, value: Value| change(&preset, &[(name, value)]);
+        let (shown, solved) = set("left_lead", json!(1)).unwrap();
+        assert_eq!(shown["params"]["left_lead"], 1);
+        assert_eq!(solved["params"]["left_lead"], true);
+        let (shown, solved) = set("focus", json!(true)).unwrap();
+        assert_eq!(
+            (&shown["focus"], &solved["focus"]),
+            (&json!(true), &json!(1))
+        );
+        for (name, value, text) in [
+            (
+                "lane",
+                json!(1),
+                "Expected an editable scalar from --show, got lane",
+            ),
+            (
+                "speed",
+                json!(1),
+                "Expected an editable scalar from --show, got speed",
+            ),
+            ("hz", json!("x"), "Expected a number for hz"),
+            (
+                "hz",
+                json!(60.0),
+                "Use an integer frame rate from 24 to 120",
+            ),
+            (
+                "seed",
+                json!(-1),
+                "Use a non-negative integer seed under 2^32",
+            ),
+            (
+                "surface",
+                json!([1]),
+                "Expected a finite scalar for surface",
+            ),
+        ] {
+            let error = set(name, value).unwrap_err().to_string();
+            assert_eq!(error, format!("ValueError: {text}"));
+        }
+        assert!(matches!(scalar("trail"), Value::String(_)) && scalar("1.5") == 1.5);
     }
 
     #[test]

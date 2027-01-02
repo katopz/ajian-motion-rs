@@ -10,6 +10,7 @@ refusals.
     .raw/ajian-venv/bin/python scripts/sweep.py air            # one feature's presets
     .raw/ajian-venv/bin/python scripts/sweep.py air jump       # one family
     .raw/ajian-venv/bin/python scripts/sweep.py air jump Spring  # some of it
+    .raw/ajian-venv/bin/python scripts/sweep.py --set air 5    # 5 random `--set` of each preset
     cargo build --release --bins --examples
     .raw/ajian-venv/bin/python scripts/sweep.py 0 2000              # every lane
     .raw/ajian-venv/bin/python scripts/sweep.py scenes,check 0 500  # seeds of these lanes
@@ -69,7 +70,7 @@ import traceback
 import types
 import warnings
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -94,7 +95,11 @@ CLIPS = ("run walk sprint 06-wave 04-shoes tray-stop run-hello raise-cup offer-l
          "open align sit chop-wrist").split()
 EXPANDED = [e["id"] for e in json.loads((ORACLE / "examples/expanded/index.json").read_text("utf8"))]
 LIBRARY = json.loads((ORACLE / "skills65/library.json").read_text("utf8"))
-INPUTS = sorted(json.loads((ORACLE / "skills65/inputs.json").read_text("utf8")))
+ON_DEMAND = json.loads((ORACLE / "skills65/inputs.json").read_text("utf8"))
+INPUTS = sorted(ON_DEMAND)
+RECIPES = {**json.loads((ORACLE / "skills65/presets.json").read_text("utf8")),
+           **{k: v["recipe"] for k, v in json.loads((ORACLE / "skills65/compatibility.json").read_text("utf8")).items()},
+           **{"@" + k: v for k, v in ON_DEMAND.items()}}
 UNPORTED = "The full-body controllers of 6.5 are not ported yet. Generate this one with the original motion.py"
 TURNS = [f"turns/{k}-{s}" for k in ("run", "sprint", "walk") for s in ("left", "right")]
 HOSTILE = [None, True, "x", "1", -1, 0, 1e9, 0.0, -0.0, [], {}, 2, 3, 2.0, 1.5, 100, "left", "right", -0.3]
@@ -978,8 +983,101 @@ def skills(family, only=()):
     return int(matched != len(keys))
 
 
+def changed(r, key, recipe):
+    """One to three other scalars for a preset: mostly near its own, some odd."""
+    params = recipe["params"]
+    pool = {**(params.get("params", {}) if recipe["mode"] == "FreeTerrain" else {}), **params}
+    names = [k for k, v in pool.items() if not isinstance(v, (list, dict))]
+    out = {}
+    for name in r.sample(names, min(len(names), r.choice([1, 1, 2, 3]))):
+        old = pool[name]
+        if r.random() < 0.06:
+            value = r.choice(["x", True, False, None, -1, 0, 1e9])
+        elif isinstance(old, bool):
+            value = not old
+        elif name == "seed":
+            value = r.randrange(1 << 20)
+        elif name == "hz":
+            value = r.choice([24, 30, 48, 50, 72, 90, 120])
+        elif isinstance(old, int):
+            value = max(0, old + r.choice([-2, -1, 1, 2]))
+        elif isinstance(old, float):
+            value = round(old * r.uniform(0.75, 1.25) + r.choice([0, 0, r.uniform(-0.1, 0.1)]), 4)
+        else:
+            value = r.choice(sorted({str(p["params"].get(name)) for p in RECIPES.values()
+                                     if p["mode"] == recipe["mode"] and isinstance(p["params"].get(name), str)}) or ["x"])
+        out[name] = value
+    return [f"{k}={v if isinstance(v, str) else json.dumps(v)}" for k, v in out.items()]
+
+
+# motion.py starts its solver as another Python. Give that one the name that
+# numpy 2.4 dropped, as `skills` does for its own.
+SOLVER = ("import sys, runpy, numpy; numpy.trapz = getattr(numpy, 'trapz', None) or numpy.trapezoid; "
+          "sys.argv = sys.argv[1:]; sys.path.insert(0, sys.argv[0].rpartition('/')[0]); "
+          "runpy.run_path(sys.argv[0], run_name='__main__')")
+MOTION = f"""
+import runpy, subprocess, sys
+run, sys.argv = subprocess.run, sys.argv[1:]
+subprocess.run = lambda c, **o: run([c[0], "-B", "-X", "utf8", "-c", {SOLVER!r}, *c[c.index("utf8") + 1:]], **o)
+sys.path.insert(0, sys.argv[0].rpartition("/")[0])
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def settings_case(job):
+    """`--set` on a generated preset, or a controller on demand: the whole command, twice."""
+    key, seed = job
+    r = random.Random(f"{key}:{seed}")
+    pairs = changed(r, key, RECIPES[key]) if seed else []
+    argv = ["--generate", key[1:]] if key.startswith("@") else ["--preset", key]
+    for pair in pairs:
+        argv += ["--set", pair]
+    with tempfile.TemporaryDirectory(prefix="ajian_set_") as tmp:
+        a, b = Path(tmp, "a.json"), Path(tmp, "b.json")
+        want = subprocess.run([sys.executable, "-c", MOTION, ORACLE / "motion.py", *argv, "--out", a], capture_output=True, text=True, encoding="utf-8")
+        got = subprocess.run([BIN, *argv, "--out", b], capture_output=True, text=True, encoding="utf-8")
+        # Upstream hands on the last line of whatever its solver raised.
+        name = f"{key}:{seed} {pairs} "
+        if want.returncode or got.returncode:
+            if want.returncode and got.returncode:
+                same = last_line(want.stderr) == last_line(got.stderr)
+                return "refused" if same else "both refuse", name + f"{last_line(want.stderr)!r} port={last_line(got.stderr)!r}"
+            side = "only upstream refuses" if want.returncode else "only the port refuses"
+            return side, name + repr(last_line((want if want.returncode else got).stderr))
+        x, y = pose_bytes(a.read_bytes()), pose_bytes(b.read_bytes())
+        if x == y:
+            return "same", name
+        try:
+            if pickup_bytes(x)[0] == pickup_bytes(y)[0]:
+                family = (ON_DEMAND[key[1:]]["family"] if key.startswith("@") else key.split("/")[0])
+                return "same" if family in PROP_ZEROS or key in PROP_ZEROS else "prop zero", name
+        except ValueError:
+            pass
+        return "DIFF", name + where(json.loads(b.read_bytes()), json.loads(a.read_bytes()))
+
+
+def settings(lane, count):
+    """`sweep.py --set GROUP|FAMILY|ID [N]`: N random changes of each preset."""
+    def chosen(key):
+        family = key.split("/")[0]
+        group = next((g for g, rows in GROUPS.items() if family in rows or key in rows), None)
+        return lane in ("all", group, family, key)
+
+    jobs = [(key, n) for key in RECIPES if chosen(key) for n in range(int(key[0] != "@"), count + 1)]
+    tally = {}
+    with ThreadPoolExecutor(int(os.environ.get("AJIAN_JOBS", 6))) as pool:
+        for verdict, note in pool.map(settings_case, jobs):
+            tally[verdict] = tally.get(verdict, 0) + 1
+            if verdict not in ("same", "refused", "both refuse"):
+                print(verdict, note, flush=True)
+    print(f"{lane}: {len(jobs)} commands {tally}")
+    return int(bool(set(tally) - {"same", "refused", "both refuse"}) or not jobs)
+
+
 def main():
     lane = sys.argv[1] if len(sys.argv) > 1 else ""
+    if lane == "--set":
+        sys.exit(settings(sys.argv[2], int((sys.argv[3:] or [3])[0])))
     if lane in GROUPS:
         # Upstream installs family-specific modules under identical names, so a
         # family is a process. `sweep.py ways chain Plaza` compares one preset.

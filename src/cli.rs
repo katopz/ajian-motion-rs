@@ -587,7 +587,9 @@ fn render(
         return refuse(AjianError::KeysOnNonPoses);
     }
     if solver == "skill" {
-        return presets::render(preset, &args.set);
+        let on_demand = args.generate.as_ref().map(|name| format!("@{name}"));
+        let key = on_demand.as_deref().or(preset);
+        return presets::render(key.expect("a skill has one"), &args.set);
     }
     // Only these two solvers report a refused value as a usage error.
     let usage = |e: AjianError| match e.is_value_error() {

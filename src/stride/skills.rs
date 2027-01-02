@@ -49,9 +49,15 @@ pub(super) fn normalize(rows: &mut [Vec<f64>]) -> Result<(), AjianError> {
     Ok(())
 }
 
-fn solve(key: &str) -> Result<Output, AjianError> {
-    let preset = &crate::presets::move_preset(key)
+fn solve(key: &str, changes: &[(&str, Value)]) -> Result<Output, AjianError> {
+    let preset = crate::presets::move_preset(key)
         .ok_or_else(|| AjianError::Message("Unknown move preset".into()))?;
+    let (settings, params) = crate::presets::change(preset, changes)?;
+    let preset = &{
+        let mut changed = preset.clone();
+        changed["params"] = params;
+        changed
+    };
     let cfg = &preset["params"];
     let mode = preset["mode"].as_str().expect("preset mode");
     let Response {
@@ -96,7 +102,7 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         },
         seconds: (rows.len() - 1) as f64 / rate(cfg),
         rows,
-        settings: cfg.clone(),
+        settings,
         events,
         props,
     })
@@ -173,15 +179,15 @@ fn engine(mode: &str, cfg: &Value) -> Result<Response, AjianError> {
 
 /// Generate a built-in locomotion or enabled action preset on the public skeleton.
 pub fn generate_move(key: &str) -> Result<MoveClip, AjianError> {
-    let out = solve(key)?;
+    let out = solve(key, &[])?;
     Ok(MoveClip {
         motion: Motion::from_rows(out.seconds, &out.rows)?,
         extras: ClipExtras::from_clip(&json!({"events":out.events,"props":out.props}))?,
     })
 }
 
-pub(crate) fn render_move(key: &str) -> Result<Value, AjianError> {
-    let out = solve(key)?;
+pub(crate) fn render_move(key: &str, changes: &[(&str, Value)]) -> Result<Value, AjianError> {
+    let out = solve(key, changes)?;
     if out.layout == Layout::Program {
         return Ok(
             json!({"duration":out.seconds,"poses":out.rows,"events":out.events,"props":out.props,"controller":"skills-6.5","preset":key,"settings":out.settings}),
@@ -265,7 +271,7 @@ mod tests {
     #[test]
     fn typed_move_preserves_the_serialized_clip() {
         let clip = generate_move("move/shift").unwrap();
-        let json = render_move("move/shift").unwrap();
+        let json = render_move("move/shift", &[]).unwrap();
         let decoded = Motion::from_clip(&json).unwrap();
         assert_eq!(clip.motion.root.len(), 469);
         assert_eq!(clip.motion.root, decoded.root);
@@ -278,7 +284,7 @@ mod tests {
     fn reject_non_move_keys_and_overrides() {
         assert!(generate_move("move/no-such-preset").is_err());
         assert!(generate_move("shift").is_err());
-        assert!(crate::presets::render(Some("move/shift"), &["hz=0".to_string()]).is_err());
+        assert!(crate::presets::render("move/shift", &["hz=0".to_string()]).is_err());
     }
 
     #[cfg(feature = "skills-actions")]
@@ -308,7 +314,7 @@ mod tests {
             "sprintSteps/FlowLight",
         ] {
             let clip = generate_move(key).unwrap();
-            let decoded = Motion::from_clip(&render_move(key).unwrap()).unwrap();
+            let decoded = Motion::from_clip(&render_move(key, &[]).unwrap()).unwrap();
             assert_eq!(clip.motion.root, decoded.root);
             assert_eq!(clip.motion.local, decoded.local);
             assert!(!clip.extras.events.is_empty(), "{key}");
@@ -353,7 +359,7 @@ mod tests {
             #[cfg(feature = "skills-air")]
             {
                 let clip = generate_move(key).unwrap();
-                let decoded = Motion::from_clip(&render_move(key).unwrap()).unwrap();
+                let decoded = Motion::from_clip(&render_move(key, &[]).unwrap()).unwrap();
                 assert_eq!(clip.motion.root, decoded.root);
                 assert_eq!(clip.motion.local, decoded.local);
                 assert_eq!(

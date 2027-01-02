@@ -30,7 +30,7 @@ mod tests {
     fn check(rows: &[Expected]) {
         for row in rows {
             let key = row.key;
-            let clip: Value = render_move(key).unwrap();
+            let clip: Value = render_move(key, &[]).unwrap();
             assert_eq!(clip["poses"].as_array().unwrap().len(), row.frames, "{key}");
             assert_eq!(clip["events"], row.events, "{key}");
             let (frame, place) = row.at;

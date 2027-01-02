@@ -44,6 +44,24 @@ mod skill_station;
 mod skill_walk;
 #[cfg(feature = "skills-move")]
 mod skills;
+#[cfg(feature = "skills-daily")]
+mod daily;
+#[cfg(feature = "skills-freight")]
+mod freight;
+#[cfg(feature = "skills-labor")]
+mod labor;
+#[cfg(feature = "skills-obstacle")]
+mod obstacle;
+#[cfg(feature = "skills-seating")]
+mod seating;
+#[cfg(feature = "skills-solo")]
+mod solo;
+#[cfg(feature = "skills-sports")]
+mod sports;
+#[cfg(feature = "skills-terrain")]
+mod terrain;
+#[cfg(feature = "skills-ways")]
+mod ways;
 #[cfg(feature = "skills-move")]
 pub(crate) use skills::render_move;
 #[cfg(feature = "skills-move")]

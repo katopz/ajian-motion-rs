@@ -15,6 +15,16 @@ skills-air = ["skills-steps"]
 skills-traversal = ["skills-air"]
 skills-pickup = ["skills-traversal"]
 skills-interaction = ["skills-pickup"]
+# Separate groups: enable the ones you use.
+skills-terrain = ["skills-interaction"]
+skills-seating = ["skills-interaction"]
+skills-labor = ["skills-interaction"]
+skills-ways = ["skills-interaction"]
+skills-obstacle = ["skills-interaction"]
+skills-freight = ["skills-interaction"]
+skills-daily = ["skills-interaction"]
+skills-solo = ["skills-interaction"]
+skills-sports = ["skills-move"]
 
 [dependencies]
 # Key order and exact float parsing are part of the byte contract.

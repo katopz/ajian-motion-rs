@@ -145,46 +145,78 @@ fn json_is_finite(text: &str) -> bool {
     !number || whole || text.parse::<f64>().map_or(true, f64::is_finite)
 }
 
+/// Feature, whether this build has it, and the families that it generates.
+/// A family is listed once every preset in it matches upstream. Until then, and
+/// for ids that another group generates, list the full id: that one wins.
+#[cfg(feature = "skills-move")]
+const GROUPS: &[(&str, bool, &[&str])] = &[
+    ("move", true, &["move"]),
+    (
+        "actions",
+        cfg!(feature = "skills-actions"),
+        &["cover", "balance", "regain"],
+    ),
+    (
+        "steps",
+        cfg!(feature = "skills-steps"),
+        &["stairFlow", "quickSteps", "sprintSteps"],
+    ),
+    (
+        "air",
+        cfg!(feature = "skills-air"),
+        &["climb", "jump", "cross"],
+    ),
+    (
+        "traversal",
+        cfg!(feature = "skills-traversal"),
+        &["vault", "flight", "wallLand", "absorb"],
+    ),
+    (
+        "pickup",
+        cfg!(feature = "skills-pickup"),
+        &["pick", "pass", "along", "gather"],
+    ),
+    (
+        "interaction",
+        cfg!(feature = "skills-interaction"),
+        &["door", "threshold", "drawer"],
+    ),
+    ("terrain", cfg!(feature = "skills-terrain"), &[]),
+    ("seating", cfg!(feature = "skills-seating"), &[]),
+    ("labor", cfg!(feature = "skills-labor"), &[]),
+    ("ways", cfg!(feature = "skills-ways"), &[]),
+    ("obstacle", cfg!(feature = "skills-obstacle"), &[]),
+    ("freight", cfg!(feature = "skills-freight"), &[]),
+    ("daily", cfg!(feature = "skills-daily"), &[]),
+    ("solo", cfg!(feature = "skills-solo"), &[]),
+    ("sports", cfg!(feature = "skills-sports"), &[]),
+];
+
+/// These two carry a `program`, unlike the rest of their families.
+#[cfg(feature = "skills-move")]
+const APART: &[&str] = &["yard/RakeEase17", "bends/DriveAgain"];
+
 #[cfg(feature = "skills-move")]
 fn supported(key: &str) -> bool {
-    if cfg!(feature = "skills-interaction")
-        && matches!(
-            key.split_once('/'),
-            Some(("door" | "threshold" | "drawer", _))
-        )
-    {
-        return true;
-    }
-    if cfg!(feature = "skills-pickup")
-        && matches!(
-            key.split_once('/'),
-            Some(("pick" | "pass" | "along" | "gather", _))
-        )
-    {
-        return true;
-    }
-    if cfg!(feature = "skills-traversal")
-        && matches!(
-            key.split_once('/'),
-            Some(("vault" | "flight" | "wallLand" | "absorb", _))
-        )
-    {
-        return true;
-    }
-    key.starts_with("move/")
-        || (cfg!(feature = "skills-air")
-            && matches!(key.split_once('/'), Some(("climb" | "jump" | "cross", _))))
-        || (cfg!(feature = "skills-steps")
-            && matches!(
-                key.split_once('/'),
-                Some(("stairFlow" | "quickSteps" | "sprintSteps", _))
-            ))
-        || (cfg!(feature = "skills-actions")
-            && matches!(
-                key.split_once('/'),
-                Some(("cover" | "balance" | "regain", _))
-            ))
+    group_of(key).is_some()
 }
+
+/// The enabled feature, without its `skills-`, that generates `key`.
+#[cfg(feature = "skills-move")]
+pub(crate) fn group_of(key: &str) -> Option<&'static str> {
+    let listed = |name: &str| {
+        GROUPS
+            .iter()
+            .find(|(_, _, families)| families.contains(&name))
+    };
+    let family = key.split_once('/').map_or("", |(family, _)| family);
+    let (group, on, _) = match listed(key) {
+        None if APART.contains(&key) => None,
+        found => found.or_else(|| listed(family)),
+    }?;
+    on.then_some(*group)
+}
+
 #[cfg(feature = "skills-move")]
 pub(crate) fn move_preset(key: &str) -> Option<&'static Value> {
     static CATALOG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();

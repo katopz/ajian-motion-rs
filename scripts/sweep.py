@@ -6,20 +6,10 @@ the port's binary, and compares output bytes, stdout, exit codes, warnings and
 refusals.
 
     scripts/upstream.sh oracle    # upstream at the pin, and its Python, in .raw/
-    cargo build --release --features skills-move
-    .raw/ajian-venv/bin/python scripts/sweep.py skills   # built-in move presets
-    cargo build --release --features skills-actions
-    .raw/ajian-venv/bin/python scripts/sweep.py actions  # cover, balance and regain
-    cargo build --release --features skills-air
-    .raw/ajian-venv/bin/python scripts/sweep.py air      # climb, jump and cross
-    cargo build --release --features skills-interaction
-    .raw/ajian-venv/bin/python scripts/sweep.py interaction  # door, threshold and drawer
-    cargo build --release --features skills-pickup
-    .raw/ajian-venv/bin/python scripts/sweep.py pickup  # pick, pass, along and gather
-    cargo build --release --features skills-traversal
-    .raw/ajian-venv/bin/python scripts/sweep.py traversal  # vault, flight, wallLand and absorb
-    cargo build --release --features skills-steps
-    .raw/ajian-venv/bin/python scripts/sweep.py steps    # stairFlow, quickSteps and sprintSteps
+    cargo build --release --all-features
+    .raw/ajian-venv/bin/python scripts/sweep.py air            # one feature's presets
+    .raw/ajian-venv/bin/python scripts/sweep.py air jump       # one family
+    .raw/ajian-venv/bin/python scripts/sweep.py air jump Spring  # some of it
     cargo build --release --bins --examples
     .raw/ajian-venv/bin/python scripts/sweep.py 0 2000              # every lane
     .raw/ajian-venv/bin/python scripts/sweep.py scenes,check 0 500  # seeds of these lanes
@@ -848,15 +838,40 @@ def prepare():
 def pose_bytes(data):
     """Allow only the sign of an exactly zero float inside the pose rows."""
     prefix, marker, body = data.partition(b'"poses":[')
-    rows, end, rest = body.partition(b'],"controller":')
+    # `skills65/gift` writes its events first.
+    mark = b'],"events":' if b'],"events":' in body.partition(b'],"controller":')[0] else b'],"controller":'
+    rows, end, rest = body.partition(mark)
     if not marker or not end:
         raise ValueError("unexpected controller clip layout")
     rows = re.sub(rb"(?<=[,\[])-0\.0(?=[,\]])", b"0.0", rows)
     return prefix + marker + rows + end + rest
 
 
-INTERACTION = {"door": 7, "threshold": 3, "drawer": 6}
-PICKUP = {"pick": 6, "pass": 7, "along": 2, "gather": 16}
+# Feature -> family -> presets, retired ids included. `GROUPS` in src/presets.rs
+# says which ones the port generates; the rest must refuse as not ported.
+GROUPS = {
+    "skills": {"move": 41},
+    "actions": {"cover": 6, "balance": 19, "regain": 2},
+    "steps": {"stairFlow": 5, "quickSteps": 1, "sprintSteps": 1},
+    "air": {"climb": 7, "jump": 6, "cross": 5},
+    "traversal": {"vault": 5, "flight": 18, "wallLand": 3, "absorb": 1},
+    "pickup": {"pick": 6, "pass": 7, "along": 2, "gather": 16},
+    "interaction": {"door": 7, "threshold": 3, "drawer": 6},
+    "terrain": {"terrain": 12, "stridePick": 2, "passby": 1},
+    "seating": {"sit": 7, "stool": 4, "seating": 8, "rise": 2},
+    "labor": {"carry": 7, "bench": 4, "hands": 3, "shovel": 3, "laborFlow": 2, "yard": 7},
+    "ways": {"ways": 12, "chain": 11, "step": 1},
+    "obstacle": {"entry": 3, "wallWalk": 2, "across": 2, "sill": 2, "land": 1, "shelf": 1, "counter": 1},
+    "freight": {"freight": 3, "transfer": 2, "bends": 6, "reverse": 1, "pursuit": 2},
+    "daily": {"daily": 30, "machine": 32, "festival": 25, "town": 18, "home": 18, "shop": 18,
+              "porch": 3, "market": 12, "house": 12, "garden": 12},
+    "solo": {"ball": 3, "basketball": 3, "frame": 4, "hammer": 4, "juggle": 2, "life": 3, "mix": 2,
+             "movingReach": 4, "planter": 3, "pressure": 2, "room": 3, "spading": 4, "timber": 1,
+             "tray": 3, "work": 2},
+    "sports": {"aquatic": 6, "ride": 3},
+}
+# Where a moving prop's quaternion may also hold the other zero.
+PROP_ZEROS = {*GROUPS["pickup"], "threshold/PressGate14"}
 
 
 def pickup_bytes(data):
@@ -898,7 +913,26 @@ def pickup_bytes(data):
     return b''.join(chunks), signs
 
 
-def skills(family):
+def where(got, want):
+    """The first thing that differs, for whoever has to find out why."""
+    out = [k for k in want if k != "poses" and got.get(k) != want[k]]
+    a, b = (np.array(v["poses"]) for v in (got, want))
+    if a.shape != b.shape:
+        return f"{out}, poses {a.shape} against {b.shape}"
+    gap = abs(a - b)
+    if gap.max():
+        frames, columns = np.nonzero(gap.max(1))[0], np.nonzero(gap.max(0))[0]
+        joints = sorted({(c - 3) // 4 for c in columns if c > 2})
+        out.append(f"poses by up to {gap.max():.2g}, frames {frames[0]} to {frames[-1]}, "
+                   f"root {[int(c) for c in columns if c < 3]}, joint slots {joints}")
+    if "props" in out:
+        out += [f"prop {n!r}: {[k for k in want['props'][n] if got['props'].get(n, {}).get(k) != want['props'][n][k]]}"
+                for n in want["props"] if got["props"].get(n) != want["props"][n]]
+        out += [f"extra prop {n!r}" for n in got["props"] if n not in want["props"]]
+    return ", ".join(map(str, out))
+
+
+def skills(family, only=()):
     """Compare the full requested family without importing the legacy worker stub."""
     if not hasattr(np, "trapz"):
         np.trapz = np.trapezoid  # compatibility with pre-2.4 upstream
@@ -906,13 +940,10 @@ def skills(family):
     import solve
 
     keys = sorted(k for k in solve.CATALOG if k.startswith(family + "/"))
-    count = {
-        **INTERACTION, **PICKUP, "move": 41, "cover": 6, "balance": 19, "regain": 2,
-        "stairFlow": 5, "quickSteps": 1, "sprintSteps": 1, "climb": 7,
-        "jump": 6, "cross": 5, "vault": 5, "flight": 18, "wallLand": 3, "absorb": 1,
-    }[family]
+    count = next(rows[family] for rows in GROUPS.values() if family in rows)
     if len(keys) != count:
         sys.exit(f"expected {count} {family} presets, found {len(keys)}")
+    keys = [k for k in keys if not only or k.split("/")[1] in only]
     exact = matched = 0
     with tempfile.TemporaryDirectory() as directory:
         for key in keys:
@@ -934,7 +965,7 @@ def skills(family):
                 matched += 1
                 print(key, "pose signed zero only")
                 continue
-            if family in PICKUP or key == "threshold/PressGate14":
+            if family in PROP_ZEROS or key in PROP_ZEROS:
                 got, left = pickup_bytes(got)
                 want, right = pickup_bytes(want)
                 if got == want:
@@ -942,31 +973,25 @@ def skills(family):
                     flips = sum(a != b for a, b in zip(left, right, strict=True))
                     print(key, "signed zeros only, prop quaternion differences", flips)
                     continue
-            print(key, "unexpected byte difference")
+            print(key, "unexpected byte difference:", where(json.loads(actual), json.loads(expected)))
     print(f"{family} ({len(keys)} presets): {exact} raw matches, {matched} matches after signed zero normalization")
     return int(matched != len(keys))
 
 
 def main():
-    if sys.argv[1:] == ["skills"]:
-        sys.exit(skills("move"))
-    # Upstream installs family-specific modules under identical names.
-    families = {"interaction": tuple(INTERACTION),
-                "pickup": tuple(PICKUP),
-                "traversal": ("vault", "flight", "wallLand", "absorb"),
-                "air": ("climb", "jump", "cross"),
-                "steps": ("stairFlow", "quickSteps", "sprintSteps"),
-                "actions": ("cover", "balance", "regain")}
-    if len(sys.argv) in (2, 3) and sys.argv[1] in families:
-        lane = sys.argv[1]
-        if len(sys.argv) == 2:
+    lane = sys.argv[1] if len(sys.argv) > 1 else ""
+    if lane in GROUPS:
+        # Upstream installs family-specific modules under identical names, so a
+        # family is a process. `sweep.py ways chain Plaza` compares one preset.
+        family, only = (sys.argv[2:3] or [None])[0], sys.argv[3:]
+        if family is None:
             runs = [subprocess.run([sys.executable, __file__, lane, family],
                                    env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-                    for family in families[lane]]
+                    for family in GROUPS[lane]]
             sys.exit(int(any(run.returncode for run in runs)))
-        if sys.argv[2] in families[lane]:
-            sys.exit(skills(sys.argv[2]))
-        sys.exit(f"unknown {lane} family: {sys.argv[2]}")
+        if family in GROUPS[lane]:
+            sys.exit(skills(family, only))
+        sys.exit(f"unknown {lane} family: {family}")
     for need in (ORACLE / "motion.py", Path(BIN), Path(LEGACY)):
         if not need.is_file():
             sys.exit(f"{need} is missing, see the docstring")

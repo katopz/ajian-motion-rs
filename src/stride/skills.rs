@@ -14,7 +14,15 @@ pub(super) struct Response {
     pub events: Value,
     pub props: Value,
 }
+#[derive(PartialEq)]
+enum Layout {
+    /// `skills65/solve.py`
+    Engine,
+    /// `skills65/gift/launch.py`: the same fields in another order.
+    Program,
+}
 struct Output {
+    layout: Layout,
     rows: Vec<Vec<f64>>,
     seconds: f64,
     settings: Value,
@@ -42,7 +50,7 @@ pub(super) fn normalize(rows: &mut [Vec<f64>]) -> Result<(), AjianError> {
 }
 
 fn solve(key: &str) -> Result<Output, AjianError> {
-    let preset = crate::presets::move_preset(key)
+    let preset = &crate::presets::move_preset(key)
         .ok_or_else(|| AjianError::Message("Unknown move preset".into()))?;
     let cfg = &preset["params"];
     let mode = preset["mode"].as_str().expect("preset mode");
@@ -50,7 +58,57 @@ fn solve(key: &str) -> Result<Output, AjianError> {
         mut rows,
         events,
         props,
-    } = match mode {
+    } = match crate::presets::group_of(key) {
+        #[cfg(feature = "skills-terrain")]
+        Some("terrain") => super::terrain::solve(key, preset)?,
+        #[cfg(feature = "skills-seating")]
+        Some("seating") => super::seating::solve(key, preset)?,
+        #[cfg(feature = "skills-labor")]
+        Some("labor") => super::labor::solve(key, preset)?,
+        #[cfg(feature = "skills-ways")]
+        Some("ways") => super::ways::solve(key, preset)?,
+        #[cfg(feature = "skills-obstacle")]
+        Some("obstacle") => super::obstacle::solve(key, preset)?,
+        #[cfg(feature = "skills-freight")]
+        Some("freight") => super::freight::solve(key, preset)?,
+        #[cfg(feature = "skills-daily")]
+        Some("daily") => super::daily::solve(key, preset)?,
+        #[cfg(feature = "skills-solo")]
+        Some("solo") => super::solo::solve(key, preset)?,
+        #[cfg(feature = "skills-sports")]
+        Some("sports") => super::sports::solve(key, preset)?,
+        _ => engine(mode, cfg)?,
+    };
+    if rows.len() < 2 {
+        return Err(AjianError::ResampleShape);
+    }
+    normalize(&mut rows)?;
+    for row in &mut rows {
+        for v in row {
+            *v = np_round(*v, 6);
+        }
+    }
+    Ok(Output {
+        layout: if preset.get("program").is_some() {
+            Layout::Program
+        } else {
+            Layout::Engine
+        },
+        seconds: (rows.len() - 1) as f64 / rate(cfg),
+        rows,
+        settings: cfg.clone(),
+        events,
+        props,
+    })
+}
+
+/// Frames per second: some controllers keep theirs one level down.
+fn rate(cfg: &Value) -> f64 {
+    super::field(cfg, "hz", super::field(&cfg["params"], "hz", 60.))
+}
+
+fn engine(mode: &str, cfg: &Value) -> Result<Response, AjianError> {
+    Ok(match mode {
         #[cfg(feature = "skills-interaction")]
         "SwingDoor" | "PressGate" => super::skill_door::solve(mode, cfg)?,
         #[cfg(feature = "skills-interaction")]
@@ -110,22 +168,6 @@ fn solve(key: &str) -> Result<Output, AjianError> {
                 props: json!({}),
             }
         }
-    };
-    if rows.len() < 2 {
-        return Err(AjianError::ResampleShape);
-    }
-    normalize(&mut rows)?;
-    for row in &mut rows {
-        for v in row {
-            *v = np_round(*v, 6);
-        }
-    }
-    Ok(Output {
-        seconds: (rows.len() - 1) as f64 / super::field(cfg, "hz", 60.),
-        rows,
-        settings: cfg.clone(),
-        events,
-        props,
     })
 }
 
@@ -140,6 +182,11 @@ pub fn generate_move(key: &str) -> Result<MoveClip, AjianError> {
 
 pub(crate) fn render_move(key: &str) -> Result<Value, AjianError> {
     let out = solve(key)?;
+    if out.layout == Layout::Program {
+        return Ok(
+            json!({"duration":out.seconds,"poses":out.rows,"events":out.events,"props":out.props,"controller":"skills-6.5","preset":key,"settings":out.settings}),
+        );
+    }
     Ok(
         json!({"duration":out.seconds,"poses":out.rows,"controller":"skills-6.5","preset":key,"settings":out.settings,"events":out.events,"props":out.props}),
     )

@@ -17,7 +17,7 @@ fn parse(data: &[u8]) -> Value {
 }
 
 /// `catalog`: the published presets, then the retired ids with their old settings.
-fn catalog() -> Value {
+pub(crate) fn catalog() -> Value {
     let mut all = parse(PRESETS);
     let entries = all.as_object_mut().expect("a map");
     if let Value::Object(aliases) = parse(COMPATIBILITY) {

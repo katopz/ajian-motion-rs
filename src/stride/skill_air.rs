@@ -360,9 +360,8 @@ fn protect(a: &mut Air, feet: &mut [AirFoot; 2]) {
     };
     let lip = np_round(lip, 6);
     let floor = np_round(-drop, 6);
-    let anchors = std::array::from_fn(|k| {
-        let f = &mut feet[k];
-        let danger: Col = (0..a.n)
+    let danger = feet.each_ref().map(|f| {
+        (0..a.n)
             .map(|i| {
                 let r = ry(f.yaw[i]);
                 toe_patches(f.p[i], f.toe[i], 0.)
@@ -375,8 +374,17 @@ fn protect(a: &mut Air, feet: &mut [AirFoot; 2]) {
                     .fold(f64::NEG_INFINITY, f64::max)
                     + 0.00038
             })
-            .collect();
-        for (i, need) in super::skill_stairs::envelope(&danger, a.dt, 0.049)
+            .collect()
+    });
+    settle(a, feet, danger, 0.049, 0.0102);
+}
+
+/// Lift both feet out of `danger` ahead of `time`, keep `slack` of the free
+/// leg's length, and place the legs on them.
+fn settle(a: &mut Air, feet: &mut [AirFoot; 2], danger: [Col; 2], time: f64, slack: f64) {
+    let anchors = std::array::from_fn(|k| {
+        let f = &mut feet[k];
+        for (i, need) in super::skill_stairs::envelope(&danger[k], a.dt, time)
             .into_iter()
             .enumerate()
         {
@@ -384,7 +392,7 @@ fn protect(a: &mut Air, feet: &mut [AirFoot; 2]) {
             let hip = add(a.root[i], mv(&a.r[i][1], bone(69 + k * 14)));
             let delta = sub(f.ank[i], hip);
             let moving = 1. - (-(f.lift[i].max(0.) / 0.044).powi(2)).exp();
-            let spare = 0.006 * softplus((length(delta) - (leg() - 0.0102)) / 0.006);
+            let spare = 0.006 * softplus((length(delta) - (leg() - slack)) / 0.006);
             f.ank[i] = sub(f.ank[i], scale(unit(delta), spare * moving));
         }
         use std::mem::take;
@@ -477,3 +485,5 @@ pub(super) fn ladder_props(
 #[cfg(feature = "skills-traversal")]
 #[path = "skill_flight.rs"]
 pub(super) mod flight;
+#[cfg(feature = "skills-seating")]
+pub(super) mod rise;

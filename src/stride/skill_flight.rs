@@ -140,19 +140,19 @@ fn preflight(q: &Crossing) -> Result<(Jump, f64), AjianError> {
     Ok((p, light))
 }
 
-struct Turn {
+pub(super) struct Turn {
     theta: f64,
     early: f64,
     strength: f64,
 }
-fn route(p: &mut Jump, q: &Crossing) -> Turn {
-    let theta = q.departure * q.sign();
+/// `theta` is the signed turn after the landing, in degrees.
+pub(super) fn route(p: &mut Jump, theta: f64, drop: f64, after: f64, speed: f64) -> Turn {
     let power = ease(theta.abs(), 0.5, 29.);
     let early = ease(theta, -9., 9.);
-    let earlier = 0.035 + 0.036 * ease(q.drop, 0.213, 0.96);
+    let earlier = 0.035 + 0.036 * ease(drop, 0.213, 0.96);
     let start = mix(0.332, mix(earlier + 0.169, earlier, early), power);
-    let end = (q.after - 0.127)
-        .min(0.706 + 0.0033 * theta.abs() + 0.043 * (q.speed - 3.15) + 0.101 * (1. - early));
+    let end = (after - 0.127)
+        .min(0.706 + 0.0033 * theta.abs() + 0.043 * (speed - 3.15) + 0.101 * (1. - early));
     let end = mix(p.depart_keys.0.last().unwrap()[0], 0.641f64.max(end), power);
     p.depart_keys.0 = [
         [0., 0.],
@@ -179,7 +179,7 @@ fn rotate_arm(joints: &mut [Mat3; 87], shoulder: usize, turn: Mat3) {
 }
 
 impl Turn {
-    fn transfer(&self, a: &mut Air) -> [AirFoot; 2] {
+    pub(super) fn transfer(&self, a: &mut Air) -> [AirFoot; 2] {
         if self.strength == 0. {
             return [-1., 1.].map(|s| transfer_leg(a, s));
         }
@@ -428,33 +428,51 @@ fn fit_lip(a: &Air, q: &Crossing, feet: &[AirFoot; 2], h: f64) -> f64 {
     length * center - 0.5 * q.width
 }
 
+/// The toe patches of a foot on a smooth path through its frames, seen along
+/// the crossing: height, then distance.
+pub(super) struct Swept {
+    points: Col,
+    path: Spline,
+}
+
+impl Swept {
+    pub(super) fn new(a: &Air, foot: &AirFoot, h: f64) -> Self {
+        let points: Col = (0..a.n)
+            .flat_map(|i| footprint(foot, i, h).into_iter().flatten())
+            .collect();
+        let path = Spline::new(&a.t, &points, Ends::NotAKnot);
+        Swept { points, path }
+    }
+
+    pub(super) fn at(&self, t: f64) -> [[f64; 2]; 8] {
+        let (j, w) = self.path.segment(t);
+        let column = |c: usize| {
+            w[0] * self.points[j * 16 + c]
+                + w[1] * self.points[(j + 1) * 16 + c]
+                + w[2] * self.path.slope(j)[c]
+                + w[3] * self.path.slope(j + 1)[c]
+        };
+        std::array::from_fn(|k| [column(2 * k), column(2 * k + 1)])
+    }
+}
+
 /// Check swept toe patches between samples, including on low-rate clocks.
 fn fence(a: &Air, q: &Crossing, feet: &mut [AirFoot; 2], edge: f64, h: f64) {
     let samples = (149. / a.p.hz).ceil().max(2.) as usize;
     let lo = a.t.partition_point(|&x| x < -0.191);
     let hi = a.t.partition_point(|&x| x <= a.d + 0.226);
     for foot in feet {
-        let points: Col = (0..a.n)
-            .flat_map(|i| footprint(foot, i, h).into_iter().flatten())
-            .collect();
-        let spline = Spline::new(&a.t, &points, Ends::NotAKnot);
+        let swept = Swept::new(a, foot, h);
         let mut base = vec![0.; a.n];
         for i in lo..hi {
             let t = a.t[i];
             let mut peak = f64::NEG_INFINITY;
             for k in 0..=samples {
                 let sample = t + (-0.5 + k as f64 / samples as f64) / a.p.hz;
-                let (j, w) = spline.segment(sample);
-                let column = |c: usize| {
-                    w[0] * points[j * 16 + c]
-                        + w[1] * points[(j + 1) * 16 + c]
-                        + w[2] * spline.slope(j)[c]
-                        + w[3] * spline.slope(j + 1)[c]
-                };
-                for c in (0..16).step_by(2) {
-                    let z = column(c + 1) - edge;
+                for [y, z] in swept.at(sample) {
+                    let z = z - edge;
                     let gap = (-z).max(z - q.width).max(0.);
-                    peak = peak.max(q.high + 0.047 - column(c) - 2.138 * gap);
+                    peak = peak.max(q.high + 0.047 - y - 2.138 * gap);
                 }
             }
             base[i] = peak * ease(t, -0.153, 0.) * (1. - ease(t, a.d, a.d + 0.174));
@@ -483,7 +501,7 @@ pub(in crate::stride) fn solve(mode: &str, cfg: &Value) -> Result<Response, Ajia
     } else {
         preflight(&q)?
     };
-    let turn = route(&mut p, &q);
+    let turn = route(&mut p, q.departure * q.sign(), q.drop, q.after, q.speed);
     let mut a = design(p)?;
     drive(
         &a.p,

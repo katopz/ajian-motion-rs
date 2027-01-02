@@ -14,6 +14,11 @@ fn seconds(v: f64) -> f64 {
     )
 }
 
+/// Zero small steps leaves the run in and the run out of a flight unplanned.
+pub(in crate::stride::skill_stairs) fn planned(q: &Value) -> bool {
+    field(q, "small_steps", 2.) > 0.
+}
+
 impl Schedule {
     pub(super) fn adjust(&mut self, f: &Flight, q: &Value, corner: bool) -> Result<(), AjianError> {
         let speed = field(q, "approach", 4.49);
@@ -122,6 +127,9 @@ impl Schedule {
                 )
             });
         }
+        if !planned(q) {
+            return;
+        }
         let tau = self.intervals()[f.before + 20];
         let v = f.skip as f64 * f.tread / tau;
         let cruise = field(q, "approach", 4.49);
@@ -189,6 +197,9 @@ impl Schedule {
                 },
             )
         });
+        if !planned(q) {
+            return;
+        }
         let tau = self.intervals()[f.before + 19 + self.n];
         let count = field(q, "small_steps", 2.);
         let drive = field(q, "drive_out", 1.);

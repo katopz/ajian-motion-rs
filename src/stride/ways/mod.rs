@@ -7,6 +7,7 @@ use super::{
     field, refuse,
     skill_corner::{bend, Request},
     skill_cut::{self, Redirect},
+    skill_stairs::steps,
     skills::Response,
 };
 use crate::format::AjianError;
@@ -21,6 +22,7 @@ pub(super) fn solve(key: &str, preset: &Value) -> Result<Response, AjianError> {
         Some("Arc") => round(cfg),
         Some("Turn") => turn(cfg),
         Some("Check") => stop::solve(cfg),
+        Some("QuickReturn") => steps::solve("QuickReturn", cfg),
         mode => refuse(format!("Unsupported controller: {key} {mode:?}")),
     }
 }
@@ -207,6 +209,22 @@ mod tests {
                 ("再出发", 3.2561762518337845),
             ],
             &[(150, [0.05882, 0.772159, 9.33471])],
+        );
+    }
+
+    #[test]
+    fn a_quick_return_runs_down_the_stairs_it_came_up() {
+        check(
+            "step/QFast",
+            493,
+            &[
+                ("踏上楼梯", 2.0306460303487954),
+                ("转肩刹步", 3.1316759123747495),
+                ("重心换向", 3.4453689123747497),
+                ("沿阶向下", 3.7779819123747496),
+                ("冲出梯段", 6.125374987666273),
+            ],
+            &[(200, [0.10576, 2.286123, 3.419705])],
         );
     }
 

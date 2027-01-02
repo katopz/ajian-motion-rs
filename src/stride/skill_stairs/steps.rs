@@ -25,6 +25,13 @@ pub(in crate::stride) fn solve(mode: &str, cfg: &Value) -> Result<Response, Ajia
             }
             Ok(out)
         }
+        // The plain return neither plans short steps nor powers out of them.
+        #[cfg(feature = "skills-ways")]
+        "QuickReturn" => {
+            let mut plain = cfg.clone();
+            plain["small_steps"] = json!(0);
+            solve("ThroughReturn", &plain)
+        }
         _ => refuse("Unknown stair controller"),
     }
 }

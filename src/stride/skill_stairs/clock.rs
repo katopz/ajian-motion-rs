@@ -18,7 +18,7 @@ use crate::{
 use serde_json::{json, Value};
 
 #[cfg(feature = "skills-steps")]
-mod schedule;
+pub(super) mod schedule;
 
 pub(super) struct Clock {
     #[cfg(feature = "skills-steps")]

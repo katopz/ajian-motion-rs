@@ -5,7 +5,7 @@ use super::super::{
     vectors::*,
     weights::group,
 };
-use super::{field, Channels, Clock, Col, Value};
+use super::{clock::schedule::planned, field, Channels, Clock, Col, Value};
 use crate::rng::Generator;
 
 fn learned(c: &Clock, cfg: &Value) -> Channels {
@@ -166,7 +166,9 @@ pub(super) fn tune(c: &mut Clock, cfg: &Value) {
         }
     }
     a.y.set("rapid", drive);
-    power(c, cfg);
+    if planned(cfg) {
+        power(c, cfg);
+    }
     respond(c, cfg);
 }
 

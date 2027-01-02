@@ -90,6 +90,24 @@ fn move_table(name: &str) -> Option<&'static Group> {
         "slide" => table!("I4/slide"),
         #[cfg(feature = "skills-interaction")]
         "flats" => table!("I3/flats"),
+        #[cfg(any(
+            feature = "skills-seating",
+            feature = "skills-daily",
+            feature = "skills-solo"
+        ))]
+        "seat" => table!("I5/seat"),
+        #[cfg(any(
+            feature = "skills-seating",
+            feature = "skills-daily",
+            feature = "skills-solo"
+        ))]
+        "seat_support" => table!("I5/seat_support"),
+        #[cfg(any(
+            feature = "skills-seating",
+            feature = "skills-daily",
+            feature = "skills-solo"
+        ))]
+        "seat_prepare" => table!("I5/prepare"),
         #[cfg(feature = "skills-pickup")]
         "hands" => table!("I1/hands"),
         #[cfg(feature = "skills-pickup")]

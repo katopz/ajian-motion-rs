@@ -36,6 +36,14 @@ mod skill_ladder;
 mod skill_landing;
 #[cfg(feature = "skills-move")]
 mod skill_route;
+// Other groups call parts of it; only the seating group uses all.
+#[cfg(any(
+    feature = "skills-seating",
+    feature = "skills-daily",
+    feature = "skills-solo"
+))]
+#[cfg_attr(not(feature = "skills-seating"), allow(dead_code))]
+mod skill_seat;
 #[cfg(feature = "skills-move")]
 mod skill_stairs;
 #[cfg(feature = "skills-move")]

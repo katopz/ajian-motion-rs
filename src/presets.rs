@@ -186,7 +186,7 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
         cfg!(feature = "skills-terrain"),
         &["terrain", "passby", "stridePick"],
     ),
-    ("seating", cfg!(feature = "skills-seating"), &[]),
+    ("seating", cfg!(feature = "skills-seating"), &["sit"]),
     ("labor", cfg!(feature = "skills-labor"), &[]),
     ("ways", cfg!(feature = "skills-ways"), &[]),
     ("obstacle", cfg!(feature = "skills-obstacle"), &[]),
@@ -233,6 +233,20 @@ pub(crate) fn move_preset(key: &str) -> Option<&'static Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "skills-move")]
+    #[test]
+    fn disabled_groups_are_refused() {
+        for (group, on, names) in GROUPS {
+            for name in *names {
+                let key = match name.contains('/') {
+                    true => name.to_string(),
+                    false => format!("{name}/Any"),
+                };
+                assert_eq!(group_of(&key), on.then_some(*group), "{key}");
+            }
+        }
+    }
 
     #[test]
     fn library_presets_and_examples_agree() {

@@ -18,6 +18,8 @@ from the same MIT-licensed release under `skills65/models/`. These include
 
 - `I3/flats.npz` for palm contact
 - `I4/door.npz` and `I4/slide.npz` for door and drawer motion
+- `I5/seat.npz`, `I5/seat_support.npz` and `I5/prepare.npz` for sitting down and
+  rising
 - `S1/launch.npz` for flight and landing
 - `S2/clear.npz` for obstacle clearance
 - `S4/rung.npz` for ladder climbing

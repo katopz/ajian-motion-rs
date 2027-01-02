@@ -20,7 +20,8 @@ use crate::{
 use serde_json::Value;
 use std::f64::consts::PI;
 
-pub(super) struct Station {
+/// Solved locomotion around a stop, on the clip's own frames.
+pub(in crate::stride) struct Station {
     pub t: Col,
     pub h: Col,
     pub hz: f64,
@@ -36,7 +37,7 @@ pub(super) struct Station {
     pub axes: Vec<Mat3>,
     pub first: Vec3,
     pub last: Vec3,
-    pub(super) feet: [Anchor; 2],
+    pub(in crate::stride) feet: [Anchor; 2],
     pivot_angle: f64,
     gait: Gait,
 }
@@ -108,37 +109,55 @@ pub(super) fn errand(
     ];
     let deg = turn.abs() / RAD;
     let lead = turn.signum() * (101. - deg) * RAD * (1. - ease(deg, 77., 90.));
-    let (timed, ramps, stops) = course::schedule(&gait)?;
+    let (mut a, clock) = stop_and_go(&gait, turn, lead, |_| {}, |_| Ok(()))?;
+    let stop = &clock.ramps[2];
+    let end_start = stop.tc - stop.dt;
+    a.c = c;
+    a.dest = end_start + 0.682 * (stop.t1 - end_start);
+    Ok(a)
+}
+
+/// A walk up to a first stop and off again along `turn`, solved as one gait.
+/// `path` may bend the route and `clock` the step phase before the body is
+/// solved on them. The pieces about a task (`c`, `dest`) stay zero.
+pub(in crate::stride) fn stop_and_go(
+    gait: &Gait,
+    turn: f64,
+    lead: f64,
+    path: impl FnOnce(&mut State),
+    clock: impl FnOnce(&mut State) -> Result<(), AjianError>,
+) -> Result<(Station, State), AjianError> {
+    let (timed, ramps, stops) = course::schedule(gait)?;
     let mut a = phase::begin(timed)?;
     a.ramps = ramps;
     a.stops = stops;
     course::pace(&mut a)?;
     redirect(&mut a, turn, lead);
+    path(&mut a);
     course::step_clock(&mut a)?;
+    clock(&mut a)?;
     phase::decode(&mut a);
     changes::coordinate(&mut a);
     let (solved, feet) = changes::finish_with_feet(a);
     let a = solved.a;
-    let w = a.window;
+    let w = a.window.clone();
     let pre = solved.r[w.clone()].to_vec();
     let h = a.h[w.clone()].to_vec();
     let axes = h.iter().copied().map(ry).collect();
     let leave = &a.ramps[1];
-    let stop = &a.ramps[2];
-    let end_start = stop.tc - stop.dt;
-    Ok(Station {
+    let station = Station {
         t: a.t[w.clone()].to_vec(),
         h,
         hz: gait.hz,
-        c,
+        c: 0.,
         depart: leave.tc - leave.dt,
         step: leave.tm,
-        dest: end_start + 0.682 * (stop.t1 - end_start),
+        dest: 0.,
         swing: leave.s,
         target_angle: turn,
         pivot_angle: turn + lead,
         first: a.stops[0].pos,
-        last: a.stops[1].pos,
+        last: a.stops[a.stops.len() - 1].pos,
         axes,
         r: pre.clone(),
         pre,
@@ -151,17 +170,18 @@ pub(super) fn errand(
             pole: f.pole[w.clone()].to_vec(),
             custom_pole: None,
         }),
-        gait,
-    })
+        gait: gait.clone(),
+    };
+    Ok((station, a))
 }
 
-fn wrap(x: f64) -> f64 {
+pub(in crate::stride) fn wrap(x: f64) -> f64 {
     (x + PI).rem_euclid(PI2) - PI
 }
-fn yaw(v: Vec3) -> f64 {
+pub(in crate::stride) fn yaw(v: Vec3) -> f64 {
     v[0].atan2(v[2])
 }
-fn flat(v: Vec3) -> Vec3 {
+pub(in crate::stride) fn flat(v: Vec3) -> Vec3 {
     [v[0], 0., v[2]]
 }
 
@@ -234,7 +254,8 @@ pub(super) fn anchors(a: &mut Station) {
     );
 }
 
-pub(super) fn plant(a: &mut Station, engage: &[f64], spin: &[f64]) {
+/// Settle the shoes after the turn, then pull both legs onto them.
+pub(in crate::stride) fn plant(a: &mut Station, engage: &[f64], spin: &[f64]) {
     rolling_support(a);
     for (foot, s) in a.feet.iter_mut().zip([-1., 1.]) {
         for (i, pole) in foot.pole.iter_mut().enumerate() {

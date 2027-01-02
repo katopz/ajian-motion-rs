@@ -3,7 +3,7 @@
 mod hands;
 mod low;
 mod scene;
-mod stations;
+pub(super) mod stations;
 
 use low::{bend_shift, lower};
 use stations::{angle_look, errand, overhand, plant, Station};

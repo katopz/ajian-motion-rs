@@ -1,4 +1,5 @@
 //! Chairs, stools, and getting up into a walk.
+mod step_off;
 mod stool;
 
 use super::{refuse, skill_seat, skills::Response};
@@ -11,6 +12,7 @@ pub(super) fn solve(key: &str, preset: &Value) -> Result<Response, AjianError> {
     match preset["mode"].as_str() {
         Some("Seat") => skill_seat::solve(cfg),
         Some("Stool") => stool::solve(cfg),
+        Some("SeatWalk") => step_off::solve(cfg),
         _ => refuse(format!("Unsupported controller: {key} {}", preset["mode"])),
     }
 }
@@ -83,6 +85,30 @@ mod tests {
                 (331, [0.152218, 0.878945, 0.054472]),
             ],
         );
+    }
+
+    #[test]
+    fn a_high_seat_is_left_straight_into_a_walk() {
+        check(
+            "seating/SteadyLearn14",
+            233,
+            json!([
+                ["转头看向出口", 0.7661],
+                ["左脚落地", 1.2667],
+                ["重心离开座面", 1.436],
+                ["脚踏上的脚迈出", 1.5603],
+                ["第一步踩实", 2.0833],
+                ["顺势走开", 2.5842]
+            ]),
+            &[
+                (76, [-0.055807, 0.820404, 0.046275]),
+                (155, [-0.814246, 0.882029, 0.408926]),
+            ],
+        );
+        // Here the event follows the ankle as it really leaves the bar.
+        let soft = clip("seating/EasySoft14");
+        assert_eq!(soft.rows.len(), 265);
+        assert_eq!(soft.events[2], json!(["后脚迈出", 1.6]));
     }
 
     #[test]

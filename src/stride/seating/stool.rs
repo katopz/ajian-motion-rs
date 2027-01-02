@@ -28,7 +28,7 @@ use std::{f64::consts::PI, ops::Range};
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Side {
+pub(super) enum Side {
     Left,
     Right,
 }
@@ -40,11 +40,18 @@ impl Side {
             Side::Right => 1.,
         }
     }
+
+    pub fn other(self) -> Side {
+        match self {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Action {
+pub(super) enum Action {
     Enter,
     Leave,
     Both,
@@ -52,32 +59,32 @@ enum Action {
 
 #[derive(Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Hands {
+pub(super) enum Hands {
     Thighs,
     Loose,
 }
 
 /// Lengths in metres, times in seconds, angles in degrees.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(default)]
-struct Stool {
-    height: f64,
-    footbar: f64,
-    first: Side,
-    leave: Side,
-    action: Action,
-    tempo: f64,
-    hold: f64,
-    before: f64,
-    after: f64,
-    width: f64,
-    yaw: f64,
-    look: f64,
-    lean: f64,
-    hands: Hands,
-    life: f64,
-    seed: u64,
-    hz: f64,
+pub(super) struct Stool {
+    pub height: f64,
+    pub footbar: f64,
+    pub first: Side,
+    pub leave: Side,
+    pub action: Action,
+    pub tempo: f64,
+    pub hold: f64,
+    pub before: f64,
+    pub after: f64,
+    pub width: f64,
+    pub yaw: f64,
+    pub look: f64,
+    pub lean: f64,
+    pub hands: Hands,
+    pub life: f64,
+    pub seed: u64,
+    pub hz: f64,
 }
 
 impl Default for Stool {
@@ -105,7 +112,7 @@ impl Default for Stool {
 }
 
 impl Stool {
-    fn closed(&self) -> bool {
+    pub fn closed(&self) -> bool {
         let within = |v: f64, lo: f64, hi: f64| (lo..=hi).contains(&v);
         within(self.height, 0.66, 0.789)
             && within(self.footbar, 0.13, 0.327)
@@ -123,42 +130,43 @@ impl Stool {
     }
 }
 
-struct Plan {
-    p: Stool,
-    t: Col,
-    keep: Range<usize>,
+pub(super) struct Plan {
+    pub p: Stool,
+    pub t: Col,
+    pub keep: Range<usize>,
     /// Clocks of the two transfers, in their own durations.
-    u: Col,
-    v: Col,
-    enter: Channels,
-    leave: Channels,
-    rest: Col,
-    lap: f64,
-    stand: f64,
-    sit: f64,
-    rise: f64,
+    pub u: Col,
+    pub v: Col,
+    pub enter: Channels,
+    pub leave: Channels,
+    pub rest: Col,
+    pub lap: f64,
+    pub stand: f64,
+    pub sit: f64,
+    pub rise: f64,
     /// Signs of the side it comes from and of the side it leaves to.
-    first: f64,
-    exit: f64,
-    lag: f64,
+    pub first: f64,
+    pub exit: f64,
+    pub lag: f64,
 }
 
 /// The seated body, before its arms are placed.
-struct Body {
-    root: Vec<Vec3>,
-    r: World,
-    h: Col,
-    level: Col,
-    lateral: Col,
-    wave: Col,
+pub(super) struct Body {
+    pub root: Vec<Vec3>,
+    pub r: World,
+    pub h: Col,
+    pub pitch: Col,
+    pub level: Col,
+    pub lateral: Col,
+    pub wave: Col,
 }
 
 /// Where the feet rest, ahead of the seat.
-fn bar_depth(p: &Stool) -> f64 {
+pub(super) fn bar_depth(p: &Stool) -> f64 {
     0.212 + 0.064 * (p.height - p.footbar - 0.5)
 }
 
-fn bell(x: f64, width: f64) -> f64 {
+pub(super) fn bell(x: f64, width: f64) -> f64 {
     (-(x / width).powi(2)).exp()
 }
 
@@ -174,7 +182,7 @@ fn response(u: &[f64], up: usize) -> Channels {
     Channels::from_rows(m.text("names"), &rows)
 }
 
-fn plan(p: Stool) -> Plan {
+pub(super) fn plan(p: Stool) -> Plan {
     let hz = p.hz;
     let noise: Col = Generator::from_seed(p.seed)
         .normals(4)
@@ -245,6 +253,7 @@ fn body(a: &Plan) -> Body {
         root: Vec::with_capacity(n),
         r: Vec::with_capacity(n),
         h: cols(),
+        pitch: cols(),
         level: cols(),
         lateral: cols(),
         wave: cols(),
@@ -317,6 +326,7 @@ fn body(a: &Plan) -> Body {
         ));
         b.root.push([lateral, y, depth]);
         b.h.push(h);
+        b.pitch.push(pitch);
         b.level.push(level);
         b.lateral.push(shift);
         b.wave.push(extra);
@@ -483,7 +493,7 @@ fn arm(a: &Plan, b: &mut Body, s: f64) {
     );
 }
 
-fn room(p: &Stool) -> Vec<Value> {
+pub(super) fn room(p: &Stool) -> Vec<Value> {
     let (h, l, f, z) = (p.height, p.footbar, bar_depth(p), -0.124);
     let disc =
         |y: f64, radius, length, tone, n| cylinder([0., y, z], radius, length, tone, None, n);
@@ -526,15 +536,10 @@ fn events(a: &Plan) -> Value {
     .collect::<Vec<_>>())
 }
 
-pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
-    let p = Stool::deserialize(cfg)
-        .map_err(|e| AjianError::Message(format!("Invalid stool settings: {e}")))?;
-    if !p.closed() {
-        return refuse("Stool settings out of range");
-    }
-    let a = plan(p);
-    let mut b = body(&a);
-    let feet = [-1., 1.].map(|s| foot(&a, &b, s));
+/// The whole body on and off the seat, and the anchors of its feet.
+pub(super) fn seated(a: &Plan) -> (Body, [Anchor; 2]) {
+    let mut b = body(a);
+    let feet = [-1., 1.].map(|s| foot(a, &b, s));
     legs_from_anchors(
         &mut b.root,
         &mut b.r,
@@ -545,8 +550,19 @@ pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
         Some(&b.h),
     );
     for s in [-1., 1.] {
-        arm(&a, &mut b, s);
+        arm(a, &mut b, s);
     }
+    (b, feet)
+}
+
+pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
+    let p = Stool::deserialize(cfg)
+        .map_err(|e| AjianError::Message(format!("Invalid stool settings: {e}")))?;
+    if !p.closed() {
+        return refuse("Stool settings out of range");
+    }
+    let a = plan(p);
+    let (b, _) = seated(&a);
     let mut rows = from_world(&b.root, &b.r);
     Ok(Response {
         rows: rows.drain(a.keep.clone()).collect(),

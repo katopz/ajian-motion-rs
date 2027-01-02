@@ -254,7 +254,15 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
     (
         "seating",
         cfg!(feature = "skills-seating"),
-        &["sit", "stool"],
+        &[
+            "sit",
+            "stool",
+            "seating/EasySoft14",
+            "seating/FirstTaskI5a",
+            "seating/SideExitLearn14",
+            "seating/SteadyLearn14",
+            "seating/StepSoft14",
+        ],
     ),
     ("labor", cfg!(feature = "skills-labor"), &["carry"]),
     ("ways", cfg!(feature = "skills-ways"), &[]),

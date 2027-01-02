@@ -18,6 +18,8 @@ use std::f64::consts::PI;
 mod arms;
 mod field;
 mod legs;
+#[cfg(feature = "skills-ways")]
+mod replant;
 
 #[derive(Deserialize)]
 struct Shelter {
@@ -135,27 +137,33 @@ impl Motion {
     }
 }
 
+/// An arrival behind the wall, and what a correction or a longer route reads.
+#[cfg_attr(
+    not(all(feature = "skills-ways", feature = "skills-obstacle")),
+    allow(dead_code)
+)]
+pub(super) struct Arrival {
+    pub(super) response: Response,
+    /// Time from the first frame of the rows.
+    pub(super) relative: Col,
+    /// Lift-off and touchdown of the left foot's last swing.
+    pub(super) contact: [f64; 2],
+    pub(super) low: bool,
+    /// The phase of the run in, on the clock of the clip.
+    pub(super) phase: Col,
+    pub(super) cut: f64,
+    pub(super) end: f64,
+}
+
 pub(super) fn solve(mode: &str, cfg: &Value) -> Result<Response, AjianError> {
     if mode != "Shelter" {
         return refuse("Unknown cover controller");
     }
-    Ok(shelter(cfg)?.response)
+    arrive(cfg, false).map(|arrival| arrival.response)
 }
 
-/// An arrival behind the wall, and what a correction of its approach reads.
-pub(super) struct Arrival {
-    pub(super) response: Response,
-    /// Time from the first frame of the rows.
-    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
-    pub(super) relative: Col,
-    /// Lift-off and touchdown of the left foot's last swing.
-    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
-    pub(super) contact: [f64; 2],
-    #[cfg_attr(not(feature = "skills-obstacle"), allow(dead_code))]
-    pub(super) low: bool,
-}
-
-pub(super) fn shelter(cfg: &Value) -> Result<Arrival, AjianError> {
+/// `follow` lets the rear foot step after the load when the body leans out.
+pub(super) fn arrive(cfg: &Value, follow: bool) -> Result<Arrival, AjianError> {
     let p = Shelter::parse(cfg)?;
     let low = p.look == "over" || p.height < 1.35;
     let speed = if p.speed == 0.0 { 1.37 } else { p.speed };
@@ -198,7 +206,8 @@ pub(super) fn shelter(cfg: &Value) -> Result<Arrival, AjianError> {
     let start = course.window.start;
     let range = start..start + hi;
     let t = course.t[range.clone()].to_vec();
-    let h = course.h[range].to_vec();
+    let h = course.h[range.clone()].to_vec();
+    let phase = course.phi[range].to_vec();
     let level = if low {
         (p.height - 0.547).clamp(0.472, 0.727)
     } else {
@@ -242,12 +251,9 @@ pub(super) fn shelter(cfg: &Value) -> Result<Arrival, AjianError> {
             ("回到遮挡后", done),
         ]);
     }
-    let events = Value::Array(
-        events
-            .into_iter()
-            .map(|(name, when)| json!([name, when - t[lo]]))
-            .collect(),
-    );
+    for (_, when) in &mut events {
+        *when -= t[lo];
+    }
     let sway = skill_low::sway_low(&t, p.seed, p.life * 0.674);
     let mut a = Motion {
         p,
@@ -273,23 +279,38 @@ pub(super) fn shelter(cfg: &Value) -> Result<Arrival, AjianError> {
     field::guard(&mut a);
     field::settle(&mut a, level);
     observe(&mut a)?;
-    let contact = legs::plant(&mut a, &gait, &feet, start)?;
+    let (anchors, contact) = legs::plant(&mut a, &gait, &feet, start)?;
     arms::place(&mut a);
     let props = skills::shelter_wall(a.p.height, 0.0, side, a.root[lo][2], low);
+    let (cut, end) = (a.cut, a.t[a.t.len() - 1]);
     a.r.drain(..lo);
     let mut rows = action::from_world(&a.root[lo..], &a.r);
+    #[cfg(feature = "skills-ways")]
+    if follow && a.p.look == "edge" {
+        if lo != 0 {
+            return refuse("The rear foot follows only after a run");
+        }
+        let marks = replant::step(&mut a, &mut rows, anchors, &gait)?;
+        events.extend(marks);
+        events.sort_by(|a, b| a.1.total_cmp(&b.1));
+    }
+    #[cfg(not(feature = "skills-ways"))]
+    let _ = (follow, anchors);
     if a.p.left {
         rows = action::mirror(&rows);
     }
     Ok(Arrival {
         response: Response {
             rows,
-            events,
+            events: json!(events),
             props,
         },
         relative: a.t[lo..].iter().map(|t| t - a.t[lo]).collect(),
         contact,
         low,
+        phase,
+        cut,
+        end,
     })
 }
 

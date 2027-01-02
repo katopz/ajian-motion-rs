@@ -1,5 +1,6 @@
 //! Corners, checks and chained routes.
 mod arc;
+mod chain;
 mod load;
 mod stop;
 
@@ -22,6 +23,7 @@ pub(super) fn solve(key: &str, preset: &Value) -> Result<Response, AjianError> {
         Some("Arc") => round(cfg),
         Some("Turn") => turn(cfg),
         Some("Check") => stop::solve(cfg),
+        Some("Route") => chain::solve(cfg),
         Some("QuickReturn") => steps::solve("QuickReturn", cfg),
         mode => refuse(format!("Unsupported controller: {key} {mode:?}")),
     }
@@ -226,6 +228,39 @@ mod tests {
             ],
             &[(200, [0.10576, 2.286123, 3.419705])],
         );
+    }
+
+    #[test]
+    fn a_route_joins_its_obstacles_as_upstream() {
+        check(
+            "chain/ChainCloseBars",
+            301,
+            &[
+                ("起跳", 1.79167),
+                ("越过", 2.0349),
+                ("着地", 2.3125),
+                ("接步 1", 3.07434),
+                ("起跳", 3.875),
+                ("越过", 4.1085),
+                ("着地", 4.375),
+                ("继续跑", 5.273),
+            ],
+            &[(140, [0.135541, 0.827307, 3.565525])],
+        );
+    }
+
+    #[test]
+    fn a_route_that_cannot_be_laid_out_is_refused() {
+        let key = "chain/ChainCloseBars";
+        let preset = crate::presets::move_preset(key).unwrap();
+        let wrong = |name: &str, value: Value| {
+            let mut cfg = preset.clone();
+            cfg["params"][name] = value;
+            solve(key, &cfg).is_err()
+        };
+        assert!(wrong("parts", json!([])));
+        assert!(wrong("spacing", json!([1, 2, 3, 4, 5])));
+        assert!(wrong("strategy", json!("loose")));
     }
 
     #[test]

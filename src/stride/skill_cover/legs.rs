@@ -2,7 +2,7 @@
 use super::*;
 use action::Anchor;
 
-fn ankle(p: &Gait, pitch: f64, toe: f64, yaw: f64) -> Vec3 {
+pub(super) fn ankle(p: &Gait, pitch: f64, toe: f64, yaw: f64) -> Vec3 {
     let (h, d) = feet::rocker(p, pitch, toe);
     [yaw.sin() * d, h, yaw.cos() * d]
 }
@@ -153,13 +153,13 @@ fn contact(
     Ok((anchor, [early, late]))
 }
 
-/// Returns the lift-off and touchdown of the left foot's last swing.
+/// Returns the contacts of both feet, and the lift-off and touchdown of the left foot's last swing.
 pub(super) fn plant(
     a: &mut Motion,
     p: &Gait,
     feet: &[Foot; 2],
     offset: usize,
-) -> Result<[f64; 2], AjianError> {
+) -> Result<([Anchor; 2], [f64; 2]), AjianError> {
     let (left, swing) = contact(a, p, &feet[0], offset, true)?;
     let anchors = [left, contact(a, p, &feet[1], offset, false)?.0];
     let (u, v) = (length(bone(70)), length(bone(71)));
@@ -185,5 +185,5 @@ pub(super) fn plant(
     for j in [69, 70, 71, 72, 83, 84, 85, 86] {
         a.blend(j, &a.joint(j), &w, 0.0);
     }
-    Ok(swing)
+    Ok((anchors, swing))
 }

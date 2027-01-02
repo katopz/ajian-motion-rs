@@ -94,6 +94,16 @@ fn move_table(name: &str) -> Option<&'static Group> {
             feature = "skills-solo"
         ))]
         "redirect" => table!("M9/transition"),
+        #[cfg(any(
+            feature = "skills-ways",
+            feature = "skills-freight",
+            feature = "skills-solo"
+        ))]
+        "sole_lift" => table!("Join/sole"),
+        #[cfg(feature = "skills-ways")]
+        "line_registration" => table!("Join/registration"),
+        #[cfg(feature = "skills-ways")]
+        "line_pace" => table!("Join/pace"),
         #[cfg(feature = "skills-ways")]
         "restart" => table!("M10/restart"),
         #[cfg(feature = "skills-interaction")]

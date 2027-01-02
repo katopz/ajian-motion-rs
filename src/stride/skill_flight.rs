@@ -487,7 +487,21 @@ fn fence(a: &Air, q: &Crossing, feet: &mut [AirFoot; 2], edge: f64, h: f64) {
     }
 }
 
+/// A crossing with the phase of its run in and out, on one clock.
+#[cfg_attr(not(feature = "skills-ways"), allow(dead_code))]
+pub(in crate::stride) struct Flown {
+    pub response: Response,
+    pub early: Col,
+    pub late: Col,
+    pub onset: f64,
+    pub landing: f64,
+}
+
 pub(in crate::stride) fn solve(mode: &str, cfg: &Value) -> Result<Response, AjianError> {
+    fly(mode, cfg).map(|flown| flown.response)
+}
+
+pub(in crate::stride) fn fly(mode: &str, cfg: &Value) -> Result<Flown, AjianError> {
     let down = mode == "StepOff";
     let q = Crossing::parameters(cfg, down);
     let power = cfg["drive"].as_f64().unwrap_or(-1.);
@@ -588,10 +602,16 @@ pub(in crate::stride) fn solve(mode: &str, cfg: &Value) -> Result<Response, Ajia
             (low + 0.898).min(high + a.t[a.n - 1] - 0.017),
         ),
     ]);
-    Ok(Response {
-        rows,
-        props,
-        events,
+    Ok(Flown {
+        response: Response {
+            rows,
+            props,
+            events,
+        },
+        early: a.early.phase,
+        late: a.late.phase,
+        onset: high,
+        landing: low,
     })
 }
 

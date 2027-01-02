@@ -48,6 +48,12 @@ pub(super) fn solve_with_stop(cfg: &Value) -> Result<(Response, Rail), AjianErro
     solve_rail(cfg, true)
 }
 
+/// The clip together with both stride clocks, for a longer course.
+#[cfg(feature = "skills-ways")]
+pub(super) fn solve_on_course(cfg: &Value) -> Result<(Response, Rail), AjianError> {
+    solve_rail(cfg, false)
+}
+
 fn window(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
     smoother(t, a, b) * (1. - smoother(t, c, d))
 }

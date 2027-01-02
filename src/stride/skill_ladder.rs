@@ -197,7 +197,20 @@ fn clock(n: usize, period: f64, life: f64, speed: f64, raised: bool, rng: &mut G
     }
     events
 }
+/// A climb with the phase of its run in and out, on one clock.
+#[cfg_attr(not(feature = "skills-ways"), allow(dead_code))]
+pub(super) struct Ascent {
+    pub response: Response,
+    pub early: Col,
+    pub late: Col,
+    pub onset: f64,
+    pub duration: f64,
+    pub height: f64,
+}
 pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
+    climb(cfg).map(|ascent| ascent.response)
+}
+pub(super) fn climb(cfg: &Value) -> Result<Ascent, AjianError> {
     let get = |k, d| field(cfg, k, d);
     let flag = |k: &str, d| cfg[k].as_bool().unwrap_or(d);
     let raised = flag("take_second", false);
@@ -398,9 +411,16 @@ pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
         0.,
         rail,
     );
-    Ok(Response {
-        rows,
-        props,
-        events: json!(a.events),
+    Ok(Ascent {
+        response: Response {
+            rows,
+            props,
+            events: json!(a.events),
+        },
+        early: a.e.phase,
+        late: a.l.phase,
+        onset: -a.t[0],
+        duration: d,
+        height,
     })
 }

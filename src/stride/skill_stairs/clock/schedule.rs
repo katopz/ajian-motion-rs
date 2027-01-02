@@ -24,7 +24,9 @@ impl Schedule {
         let speed = field(q, "approach", 4.49);
         let strength = field(q, "strength", 1.);
         let down = f.median < 0.;
-        self.energy(f, speed * if down { 0.942 } else { 1. }, strength);
+        // On a course the far landing may be run at a pace of its own.
+        let level = field(q, "level_speed", speed * if down { 0.942 } else { 1. });
+        self.energy(f, level, strength);
         if down {
             self.exit(f, q);
         } else {

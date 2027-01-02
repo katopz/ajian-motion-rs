@@ -93,6 +93,13 @@ fn field(cfg: &serde_json::Value, key: &str, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
+#[cfg(any(
+    feature = "skills-ways",
+    feature = "skills-freight",
+    feature = "skills-solo"
+))]
+#[cfg_attr(not(feature = "skills-ways"), allow(dead_code))]
+mod sole_field;
 mod sprint;
 mod stand;
 mod state;

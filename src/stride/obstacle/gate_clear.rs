@@ -12,7 +12,7 @@ use stride::{
     action::{fk, from_world},
     field, refuse,
     signal::{gradient, interp},
-    skill_cover::{shelter, Arrival},
+    skill_cover::{arrive, Arrival},
     skills::Response,
     state::Col,
     vectors::*,
@@ -23,7 +23,7 @@ pub(super) fn solve(cfg: &Value) -> Result<Response, AjianError> {
     if cfg["response"] != "learned" {
         return refuse("Only the learned passing response is ported");
     }
-    let mut arrival = shelter(cfg)?;
+    let mut arrival = arrive(cfg, false)?;
     if field(cfg, "speed", 3.72) != 0. {
         open_knees(
             &mut arrival,

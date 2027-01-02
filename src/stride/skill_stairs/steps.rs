@@ -36,6 +36,30 @@ pub(in crate::stride) fn solve(mode: &str, cfg: &Value) -> Result<Response, Ajia
     }
 }
 
+/// A straight flight with both landings, on one clock.
+#[cfg(feature = "skills-ways")]
+pub(in crate::stride) struct Run {
+    pub rows: Vec<Col>,
+    pub phase: Col,
+    /// Seconds of the contact on the landing before the first riser, and of
+    /// every contact after it.
+    pub contacts: Col,
+    /// How many of these stand on a riser.
+    pub risers: usize,
+}
+
+#[cfg(feature = "skills-ways")]
+pub(in crate::stride) fn run(path: &Value, cfg: &Value) -> Result<Run, AjianError> {
+    let mut c = clock::flight(path, cfg, false)?;
+    let rows = rows(&mut c, path, cfg, "CompactRecovery")?;
+    Ok(Run {
+        rows,
+        phase: c.a.phi[c.a.window.clone()].to_vec(),
+        contacts: c.times[(-c.k[0]) as usize..].to_vec(),
+        risers: c.n,
+    })
+}
+
 fn rows(c: &mut Clock, path: &Value, cfg: &Value, mode: &str) -> Result<Vec<Col>, AjianError> {
     let (v, preload) = prepare(c, path);
     if mode != "StairSingle" {

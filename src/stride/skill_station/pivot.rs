@@ -65,7 +65,25 @@ fn wave(u: f64, when: f64, width: f64) -> (f64, f64) {
     (smoother(a, 0., 1.), (a.clamp(0., 1.) * PI).sin().powi(2))
 }
 
+/// A turn on the spot with what a task in the hands has to follow.
+#[cfg_attr(
+    not(any(feature = "skills-labor", feature = "skills-freight")),
+    allow(dead_code)
+)]
+pub(in crate::stride) struct Turned {
+    pub solved: pose::Solved,
+    pub feet: [Foot; 2],
+    /// How far each foot is off the ground, 0 to about 1.
+    pub free: [Col; 2],
+    /// Seconds at the middle of the turn.
+    pub midpoint: f64,
+}
+
 pub(super) fn pivot(cfg: &Value) -> Result<Rows, AjianError> {
+    Ok(turned_body(cfg)?.solved.rows())
+}
+
+pub(in crate::stride) fn turned_body(cfg: &Value) -> Result<Turned, AjianError> {
     let angle = param(cfg, "angle", 90.);
     let (deg, s, range) = (angle.abs(), angle.signum(), angle * RAD);
     let tempo = param(cfg, "tempo", 1.);
@@ -378,7 +396,14 @@ pub(super) fn pivot(cfg: &Value) -> Result<Rows, AjianError> {
     a.walkweight = body;
     a.armrest = Some(a.col(|i| 1. - up[i]));
     a.rest_signal = Some(rest);
-    Ok(finish(a, feet, Support::Pivot))
+    let free = [0, 1].map(|k: usize| feet[k].phase.iter().map(|v| (v - 0.186) / 0.38).collect());
+    let (solved, feet) = solve_stance(a, feet, Support::Pivot);
+    Ok(Turned {
+        solved,
+        feet,
+        free,
+        midpoint: center,
+    })
 }
 
 #[cfg(feature = "skills-interaction")]

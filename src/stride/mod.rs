@@ -28,12 +28,18 @@ mod skill_drawer;
 mod skill_exit;
 #[cfg(feature = "skills-interaction")]
 mod skill_force;
+#[cfg(feature = "skills-interaction")]
+mod skill_gaze;
 #[cfg(feature = "skills-move")]
 mod skill_hike;
 #[cfg(feature = "skills-air")]
 mod skill_ladder;
 #[cfg(feature = "skills-traversal")]
 mod skill_landing;
+#[cfg(any(feature = "skills-labor", feature = "skills-freight"))]
+// Freight alone does not use all of it.
+#[cfg_attr(not(feature = "skills-labor"), allow(dead_code))]
+mod skill_load;
 #[cfg(feature = "skills-move")]
 mod skill_route;
 // Other groups call parts of it; only the seating group uses all.

@@ -120,24 +120,31 @@ pub(super) fn bar_pose(
     );
 }
 
-fn palm(s: f64) -> (Shape, Mat3) {
+/// The calibrated flat hand and the frame of its contact plane.
+pub(super) fn support_plane(s: f64) -> (Shape, Mat3) {
     let m = group("flats");
     let field = |a, b| m.vec(if s < 0. { a } else { b });
     let vectors = |data: &[f64], i: usize| data[3 * i..3 * i + 3].try_into().unwrap();
     let frame: Mat3 = std::array::from_fn(|i| vectors(field("9frame", "35frame"), i));
-    let [long, _, normal] = tr(&frame);
-    let origin = add(scale(long, 0.029), scale(normal, 0.033));
     let digits = field("9digits", "35digits");
     let spread = field("9spread", "35spread");
     (
         Shape {
-            origin,
-            axis: normal,
+            origin: vectors(field("9origin", "35origin"), 0),
+            axis: tr(&frame)[2],
             digits: std::array::from_fn(|i| vectors(digits, i)),
             spread: std::array::from_fn(|i| vectors(spread, i)),
         },
         frame,
     )
+}
+
+/// The same hand pushing with the heel of the palm.
+fn palm(s: f64) -> (Shape, Mat3) {
+    let (mut shape, frame) = support_plane(s);
+    let [long, _, normal] = tr(&frame);
+    shape.origin = add(scale(long, 0.029), scale(normal, 0.033));
+    (shape, frame)
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -17,6 +17,7 @@ The optional controller features use unmodified fitted tables
 from the same MIT-licensed release under `skills65/models/`. These include
 
 - `I3/flats.npz` for palm contact
+- `I3/lift.npz` and `I3/burden.npz` for lifting and walking with a load
 - `I4/door.npz` and `I4/slide.npz` for door and drawer motion
 - `I5/seat.npz`, `I5/seat_support.npz` and `I5/prepare.npz` for sitting down and
   rising

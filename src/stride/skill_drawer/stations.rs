@@ -1,12 +1,13 @@
 //! Coordinate two stationary tasks and the walk between them on one clock.
 use crate::stride::{
-    action::{combine_rot, legs_from_anchors, soften, Anchor},
+    action::{legs_from_anchors, Anchor},
     changes, course,
     feet::rocker,
     field, phase,
     reach::{hand_orientation, joint_offset, wrist_cap, ArmReach},
     signal::{gradient, integrate, interp, interp3},
     skill_force::rot_arm,
+    skill_gaze::{flat, wrap, yaw},
     skill_grip::{holding_point, shape_at, wrist},
     skill_station::timings,
     state::{Col, Course, Gait, Runner, State},
@@ -15,7 +16,7 @@ use crate::stride::{
 };
 use crate::{
     format::AjianError,
-    linalg::{cross, mul_mat, mv, Mat3, Vec3},
+    linalg::{cross, mv, Mat3, Vec3},
 };
 use serde_json::Value;
 use std::f64::consts::PI;
@@ -39,7 +40,7 @@ pub(in crate::stride) struct Station {
     pub last: Vec3,
     pub(in crate::stride) feet: [Anchor; 2],
     pivot_angle: f64,
-    gait: Gait,
+    pub(super) gait: Gait,
 }
 
 // A nearly stationary pelvis cannot give enough warning of the turn.
@@ -162,27 +163,10 @@ pub(in crate::stride) fn stop_and_go(
         r: pre.clone(),
         pre,
         root: a.root[w.clone()].to_vec(),
-        feet: feet.map(|f| Anchor {
-            ank: f.ank[w.clone()].to_vec(),
-            p: f.p[w.clone()].to_vec(),
-            toe: f.toe[w.clone()].to_vec(),
-            yaw: f.yaw[w.clone()].to_vec(),
-            pole: f.pole[w.clone()].to_vec(),
-            custom_pole: None,
-        }),
+        feet: feet.map(|f| Anchor::from_foot(&f, w.clone())),
         gait: gait.clone(),
     };
     Ok((station, a))
-}
-
-pub(in crate::stride) fn wrap(x: f64) -> f64 {
-    (x + PI).rem_euclid(PI2) - PI
-}
-pub(in crate::stride) fn yaw(v: Vec3) -> f64 {
-    v[0].atan2(v[2])
-}
-pub(in crate::stride) fn flat(v: Vec3) -> Vec3 {
-    [v[0], 0., v[2]]
 }
 
 // Pivot around the loaded forefoot, keeping the ankle height from the
@@ -266,59 +250,6 @@ pub(in crate::stride) fn plant(a: &mut Station, engage: &[f64], spin: &[f64]) {
         }
     }
     anchors(a);
-}
-
-pub(super) fn angle_look(
-    a: &mut Station,
-    aim: &[Vec3],
-    weight: &[f64],
-    prior: &[f64],
-    span: f64,
-    limit_down: f64,
-) {
-    let n = a.t.len();
-    let mut neck = Vec::with_capacity(n);
-    let mut head = Vec::with_capacity(n);
-    let mut amount = Vec::with_capacity(n);
-    for i in 0..n {
-        let ray = sub(
-            sub(aim[i], add(a.root[i], joint_offset(&a.r[i], 4))),
-            scale(EY, 0.084),
-        );
-        let f = mv(&a.r[i][3], EZ);
-        let lateral = mv(&a.r[i][3], EX);
-        let start = mv(&a.pre[i][5], EZ);
-        let z = (-start[1]).clamp(-0.999, 0.999).asin();
-        let base = (-lateral[2]).atan2(lateral[0]);
-        let current = base + wrap(yaw(start) - base);
-        // Attenuate the bearing near vertical, where azimuth is ill-conditioned.
-        let horizontal = length(flat(ray));
-        let delta = limit(wrap(yaw(ray) - base), -span, span, 0.073)
-            * (0.27 + 0.73 * ease(horizontal, 0.052, 0.269));
-        let tilt = limit((-ray[1]).atan2(horizontal), -0.455, limit_down, 0.045);
-        let up = (-f[1]).clamp(-0.999, 0.999).asin();
-        let elev = up + limit(tilt - up, -0.535, 0.788, 0.048);
-        let goal = mix(current, base + delta, weight[i]);
-        let pitch = mix(z, elev, weight[i] * 0.96);
-        let roll = lateral[1].clamp(-1., 1.).asin();
-        let life = 0.0093 * (4.47 * a.t[i] + a.gait.seed as f64 * 0.431).sin();
-        neck.push(mul_mat(
-            &ry(mix(base, goal, 0.512)),
-            &xyz(mix(up, pitch, 0.497), 0., roll * 0.367),
-        ));
-        head.push(mul_mat(
-            &ry(goal + life),
-            &xyz(pitch + 0.411 * life, 0., roll * 0.22),
-        ));
-        amount.push(prior[i].max(weight[i]));
-    }
-    for (j, target) in [(4, neck), (5, head)] {
-        let old: Vec<_> = a.pre.iter().map(|r| r[j]).collect();
-        let track = soften(&combine_rot(&old, &target, &amount), a.hz * 0.045);
-        for (frame, rot) in a.r.iter_mut().zip(track) {
-            frame[j] = rot;
-        }
-    }
 }
 
 // Couple the spherical grip to the solved forearm rather than locking the

@@ -6,7 +6,7 @@ mod scene;
 pub(super) mod stations;
 
 use low::{bend_shift, lower};
-use stations::{angle_look, errand, overhand, plant, Station};
+use stations::{errand, overhand, plant, Station};
 
 use super::{
     action::{combine_rot, from_world, spine},
@@ -14,6 +14,7 @@ use super::{
     reach::joint_offset,
     signal::gradient,
     skill_force::bar_pose,
+    skill_gaze::{angle_look, wrap, Look},
     skill_grip::wrist,
     skill_object::*,
     skill_pick::{pick_coefficients, pick_curves, reach_coords},
@@ -196,9 +197,6 @@ impl Drawer {
     }
 }
 
-fn wrap(x: f64) -> f64 {
-    (x + PI).rem_euclid(2. * PI) - PI
-}
 fn window(x: f64, b: f64, e: f64, c: f64, d: f64) -> f64 {
     smoother(x, b, e) * (1. - smoother(x, c, d))
 }
@@ -389,7 +387,21 @@ fn gaze(drawer: &mut Drawer, on: &[f64]) {
         );
     }
     let prior: Col = on.iter().map(|x| 0.891 * x).collect();
-    angle_look(a, &aim, &weight, &prior, 1.026, 1.21);
+    angle_look(
+        &mut a.r,
+        &a.pre,
+        &a.root,
+        &Look {
+            t: &a.t,
+            hz: a.hz,
+            seed: a.gait.seed as f64,
+            aim: &aim,
+            weight: &weight,
+            prior: &prior,
+            span: 1.026,
+            limit_down: 1.21,
+        },
+    );
 }
 
 pub(super) fn solve(mode: &str, cfg: &Value) -> Result<Response, AjianError> {

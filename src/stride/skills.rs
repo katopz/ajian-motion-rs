@@ -327,6 +327,12 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "skills-labor"))]
+    #[test]
+    fn labor_requires_opt_in() {
+        assert!(generate_move("carry/FarPlace").is_err());
+    }
+
     #[cfg(not(feature = "skills-actions"))]
     #[test]
     fn move_alone_excludes_actions() {

@@ -2,6 +2,8 @@
 mod pivot;
 #[cfg(feature = "skills-interaction")]
 pub(super) use pivot::timings;
+#[cfg(any(feature = "skills-labor", feature = "skills-freight"))]
+pub(super) use pivot::turned_body;
 mod response;
 mod side;
 #[cfg(feature = "skills-terrain")]

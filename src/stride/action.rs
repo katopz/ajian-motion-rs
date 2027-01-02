@@ -180,6 +180,21 @@ pub(super) struct Anchor {
     pub pole: Col,
     pub custom_pole: Option<Vec<Vec3>>,
 }
+#[cfg(feature = "skills-interaction")]
+impl Anchor {
+    /// The part of a solved foot that the leg solver reads again.
+    pub fn from_foot(f: &Foot, window: std::ops::Range<usize>) -> Self {
+        let col = |x: &Col| x[window.clone()].to_vec();
+        Self {
+            ank: f.ank[window.clone()].to_vec(),
+            p: col(&f.p),
+            toe: col(&f.toe),
+            yaw: col(&f.yaw),
+            pole: col(&f.pole),
+            custom_pole: None,
+        }
+    }
+}
 pub(super) fn legs_from_anchors(
     root: &mut [Vec3],
     r: &mut World,

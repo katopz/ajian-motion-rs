@@ -1,5 +1,5 @@
-//! The dense loops of the stride engine. Rounding differs from numpy's in the
-//! last bits, which this engine's six-decimal output does not see.
+//! The dense loops of the stride engine. `affine` rounds as numpy does, since
+//! event times are written in full; the others may differ in the last bits.
 
 /// `a * b + c`, fused where that is one instruction.
 #[inline(always)]
@@ -39,20 +39,40 @@ fn dots<const K: usize>(rows: [&[f64]; K], x: &[f64]) -> [f64; K] {
     out
 }
 
+/// Rows per step of `affine`: enough chains to keep the multipliers busy.
+const ROWS: usize = 16;
+
+/// `a @ x` for `K` rows at once, every row summed strictly in order, as BLAS
+/// does in a matrix product.
+#[inline(always)]
+fn ordered<const K: usize>(rows: [&[f64]; K], x: &[f64]) -> [f64; K] {
+    let rows = rows.map(|r| &r[..x.len()]);
+    let mut sums = [0.0; K];
+    for (i, x) in x.iter().enumerate() {
+        for k in 0..K {
+            sums[k] = fma(rows[k][i], *x, sums[k]);
+        }
+    }
+    sums
+}
+
 /// `matrix @ x + bias`, the matrix row-major with one row per bias.
 pub fn affine(matrix: &[f64], x: &[f64], bias: &[f64]) -> Vec<f64> {
     let n = x.len();
     let mut out = bias.to_vec();
-    let (pairs, rest) = out.as_chunks_mut::<2>();
-    let (tables, last) = matrix.split_at(pairs.len() * 2 * n);
-    for (out, rows) in pairs.iter_mut().zip(tables.chunks_exact(2 * n)) {
-        let sums = dots([&rows[..n], &rows[n..]], x);
+    let (blocks, rest) = out.as_chunks_mut::<ROWS>();
+    let (tables, last) = matrix.split_at(blocks.len() * ROWS * n);
+    for (out, rows) in blocks.iter_mut().zip(tables.chunks_exact(ROWS * n)) {
+        let sums = ordered(
+            std::array::from_fn::<_, ROWS, _>(|k| &rows[k * n..(k + 1) * n]),
+            x,
+        );
         for (o, s) in out.iter_mut().zip(sums) {
             *o += s;
         }
     }
     for (o, row) in rest.iter_mut().zip(last.chunks_exact(n)) {
-        *o += dots([row], x)[0];
+        *o += ordered([row], x)[0];
     }
     out
 }

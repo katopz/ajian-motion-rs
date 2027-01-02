@@ -1,11 +1,11 @@
 //! The signal helpers of `movement/stride/phase.py`, and the scipy/numpy
 //! interpolation shapes the stride modules need.
 
-use super::kernels::add_rows;
 use super::vectors::PI2;
+use crate::fma::Fused;
 use crate::linalg::{solve_tridiagonal, Vec3};
 use crate::rng::Generator;
-use crate::scipy_interp::{cubic_spline_not_a_knot, Pchip};
+use crate::scipy_interp::{cubic_spline_not_a_knot, ppoly, Pchip};
 
 /// `harmonics(phase, h)`: `[1, cos.., sin..]`.
 pub fn harmonics(phase: f64, h: usize) -> Vec<f64> {
@@ -87,7 +87,8 @@ pub fn interp(x: f64, xp: &[f64], fp: &[f64]) -> f64 {
         return fp[n - 1];
     }
     let j = xp.partition_point(|k| *k <= x) - 1;
-    (fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j]) * (x - xp[j]) + fp[j]
+    // numpy's C loop is contracted on this arch.
+    ((fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j])).fused(x - xp[j], fp[j])
 }
 
 /// `sample(x, v, t)` for one column over many points.
@@ -108,7 +109,7 @@ pub fn interp3(t: f64, x: &[f64], v: &[Vec3]) -> Vec3 {
         return v[n - 1];
     }
     let j = x.partition_point(|k| *k <= t) - 1;
-    std::array::from_fn(|c| (v[j + 1][c] - v[j][c]) / (x[j + 1] - x[j]) * (t - x[j]) + v[j][c])
+    std::array::from_fn(|c| ((v[j + 1][c] - v[j][c]) / (x[j + 1] - x[j])).fused(t - x[j], v[j][c]))
 }
 
 /// `cumulative_trapezoid(v, x=t, initial=0)`.
@@ -194,8 +195,8 @@ impl Spline {
                 (diag[n - 1], lower[n - 2]) = (h[n - 3], d1);
             }
             Ends::Natural => {
-                (diag[0], upper[0]) = (2.0, 1.0);
-                (diag[n - 1], lower[n - 2]) = (2.0, 1.0);
+                (diag[0], upper[0]) = (2.0 * h[0], h[0]);
+                (diag[n - 1], lower[n - 2]) = (2.0 * h[n - 2], h[n - 2]);
             }
         }
         let mut slope = vec![0.0; y.len()];
@@ -215,8 +216,8 @@ impl Spline {
                         / d1;
                 }
                 Ends::Natural => {
-                    rhs[0] = 3.0 * m[0];
-                    rhs[n - 1] = 3.0 * m[n - 2];
+                    rhs[0] = 3.0 * (y[width + c] - y[c]);
+                    rhs[n - 1] = 3.0 * (y[(n - 1) * width + c] - y[(n - 2) * width + c]);
                 }
             }
             for (i, s) in solve_tridiagonal(lower.clone(), diag.clone(), upper.clone(), rhs)
@@ -257,14 +258,20 @@ impl Spline {
         &self.slope[i * self.width..][..self.width]
     }
 
+    /// Every column at `v`, in scipy's own terms and order, to the last bit.
     pub fn eval(&self, v: f64) -> Vec<f64> {
-        let w = self.width;
-        let (i, weights) = self.segment(v);
-        let value = |i: usize| &self.y[i * w..][..w];
-        let mut out = vec![0.0; w];
-        let rows = [value(i), value(i + 1), self.slope(i), self.slope(i + 1)];
-        add_rows(weights, rows, &mut out);
-        out
+        let (i, _) = self.segment(v);
+        let h = self.x[i + 1] - self.x[i];
+        let s = v - self.x[i];
+        let row = |i: usize| &self.y[i * self.width..][..self.width];
+        let (y0, y1, s0, s1) = (row(i), row(i + 1), self.slope(i), self.slope(i + 1));
+        (0..self.width)
+            .map(|c| {
+                let rise = (y1[c] - y0[c]) / h;
+                let t = (s0[c] + s1[c] - 2.0 * rise) / h;
+                ppoly([t / h, (rise - s0[c]) / h - t, s0[c], y0[c]], s)
+            })
+            .collect()
     }
 }
 
@@ -310,4 +317,39 @@ pub(super) fn maximum_filter(out: &[f64], radius: usize) -> Vec<f64> {
             out[peaks[0]]
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Values of `scipy.interpolate.CubicSpline`, bit for bit: event times are
+    /// written unrounded, so a last digit here shows in the output.
+    #[test]
+    fn the_spline_equals_scipy_to_the_last_bit() {
+        let x = [0.1, 0.35, 0.9, 1.3, 2.2];
+        let y = [0.3, -1.1, 0.7, 0.2, 0.1, 0.9, -0.4, 0.35, 0.6, -0.7];
+        let at = |ends| -> Vec<f64> {
+            let spline = Spline::new(&x, &y, ends);
+            [0.2, 0.77, 1.9].map(|v| spline.eval(v)).concat()
+        };
+        let free = [
+            0.5418317177075799,
+            -0.48742055100072335,
+            0.31615465914315555,
+            0.9365841087774294,
+            -0.18156241459689815,
+            -0.6577199180130218,
+        ];
+        let natural = [
+            0.49708046654698257,
+            -0.5342744463508509,
+            0.337507022587203,
+            0.9591669172403452,
+            0.05773183264548076,
+            -0.3989988936953884,
+        ];
+        assert_eq!(at(Ends::NotAKnot), free);
+        assert_eq!(at(Ends::Natural), natural);
+    }
 }

@@ -270,7 +270,11 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
         cfg!(feature = "skills-yard"),
         &["bench", "hands", "shovel", "laborFlow", "yard"],
     ),
-    ("ways", cfg!(feature = "skills-ways"), &["ways", "step", "chain"]),
+    (
+        "ways",
+        cfg!(feature = "skills-ways"),
+        &["ways", "step", "chain"],
+    ),
     (
         "obstacle",
         cfg!(feature = "skills-obstacle"),
@@ -287,10 +291,9 @@ const GROUPS: &[(&str, bool, &[&str])] = &[
 const RESIDENTS: &[&str] = &["daily"];
 
 /// Presets that their family's line does not switch on. Two carry a `program`,
-/// unlike the rest of their families. The autograph draws its ink at unrounded
-/// sizes, whose last bit comes from the matrix library under numpy.
+/// unlike the rest of their families.
 #[cfg(feature = "skills-move")]
-const APART: &[&str] = &["yard/RakeEase17", "bends/DriveAgain", "daily/Autograph"];
+const APART: &[&str] = &["yard/RakeEase17", "bends/DriveAgain"];
 
 #[cfg(feature = "skills-move")]
 fn supported(key: &str) -> bool {

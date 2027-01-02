@@ -78,7 +78,7 @@ impl Pchip {
 }
 
 /// scipy `evaluate_poly1`: ascending powers, not Horner.
-fn ppoly(c: [f64; 4], s: f64) -> f64 {
+pub(crate) fn ppoly(c: [f64; 4], s: f64) -> f64 {
     let s2 = s * s;
     c[3] + c[2] * s + c[1] * s2 + c[0] * (s2 * s)
 }
